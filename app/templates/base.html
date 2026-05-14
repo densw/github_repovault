@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RepoVault</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}">
+  </head>
+  <body>
+    <header class="global-nav">
+      <a class="nav-mark" href="/" aria-label="RepoVault">RV</a>
+      <nav class="global-links" aria-label="主导航">
+        <a href="/">资源</a>
+        <a href="/trash">垃圾桶</a>
+        <a href="/settings">设置</a>
+      </nav>
+      <button class="nav-action" id="sync-readmes" type="button">同步 README</button>
+      <button class="nav-action" id="update-all" type="button">Git 最新</button>
+    </header>
+
+    <div class="sub-nav-frosted">
+      <a class="sub-nav-title" href="/">RepoVault</a>
+      <div class="sub-nav-meta">
+        {% block subnav %}<span>本地 Obsidian 知识库</span>{% endblock %}
+      </div>
+    </div>
+
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="{{ url_for('static', path='app.js') }}"></script>
+  </body>
+</html>

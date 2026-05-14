@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block subnav %}
+<span>垃圾桶</span>
+<span>{{ total }} 条已删除</span>
+{% endblock %}
+{% block content %}
+<section class="product-tile-dark detail-hero">
+  <div>
+    <p class="eyebrow">Trash</p>
+    <h1>垃圾桶</h1>
+    <p class="lead">移入垃圾桶的资源不会出现在主列表；恢复后会重新回到资源库。</p>
+  </div>
+  <div class="hero-actions">
+    <a class="button secondary dark" href="/">返回资源库</a>
+  </div>
+</section>
+
+<section class="product-tile-light resource-section">
+  <div class="section-title">
+    <div>
+      <p class="eyebrow">Deleted</p>
+      <h2>已删除资源</h2>
+    </div>
+    <span class="count-pill">{{ total }} 条</span>
+  </div>
+
+  <div class="resource-grid">
+    {% for item in items %}
+    <article class="resource-card trashed-card">
+      <div class="card-topline">
+        <span class="type-chip">{{ item.resource_type }}</span>
+        <span class="status-chip">已删除</span>
+      </div>
+      <h3><a href="/items/{{ item.id }}">{{ item.title or item.url }}</a></h3>
+      <p class="resource-url">{{ item.url }}</p>
+      <p class="resource-summary">{{ item.summary or "无摘要。" }}</p>
+      <div class="taxonomy">{{ item.category }} / {{ item.subcategory }}</div>
+      <div class="classification-trace">删除时间：{{ item.deleted_at }}</div>
+      <div class="card-footer trash-actions">
+        <button class="text-button" type="button" data-restore-item="{{ item.id }}">恢复</button>
+        <button class="text-button danger-text" type="button" data-delete-forever="{{ item.id }}">永久删除</button>
+      </div>
+    </article>
+    {% else %}
+    <div class="empty-state">
+      <h3>垃圾桶是空的。</h3>
+      <p>从资源卡片或详情页移入垃圾桶后，会出现在这里。</p>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

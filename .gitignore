@@ -1,0 +1,14 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.idea/
+.omx/
+.env
+data/
+repos/
+models/
+vault/
+*.py[cod]
+*.db
+*.sqlite
+*.log

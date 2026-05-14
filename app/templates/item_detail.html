@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block subnav %}
+<span>{{ item.resource_type }}</span>
+<span>{{ item.status }}</span>
+{% endblock %}
+{% block content %}
+<section class="product-tile-dark detail-hero">
+  <div>
+    <p class="eyebrow">Resource</p>
+    <h1>{{ item.title or item.url }}</h1>
+    <a class="text-link-on-dark" href="{{ item.url }}" target="_blank" rel="noreferrer">{{ item.url }}</a>
+  </div>
+  <div class="hero-actions">
+    <a class="button secondary dark" href="{{ obsidian_uri }}">打开 Obsidian 笔记</a>
+    {% if item.deleted_at %}
+    <button class="button primary" data-restore-item="{{ item.id }}" type="button">恢复</button>
+    <button class="button danger" data-delete-forever="{{ item.id }}" type="button">永久删除</button>
+    {% else %}
+    <button class="button secondary dark" data-reclassify="{{ item.id }}" type="button">重新 AI 分类</button>
+    <button class="button primary" data-git-update="{{ item.id }}" type="button">Git 最新</button>
+    <button class="button danger" data-trash-item="{{ item.id }}" type="button">移入垃圾桶</button>
+    {% endif %}
+  </div>
+</section>
+
+<section class="product-tile-parchment detail-surface">
+  <form id="item-form" data-item-id="{{ item.id }}" class="edit-form store-utility-card">
+    <div class="form-heading">
+      <p class="eyebrow">Edit</p>
+      <h2>维护笔记元信息。</h2>
+    </div>
+    <label>标题<input name="title" value="{{ item.title }}"></label>
+    <div class="form-grid-two">
+      <label>类型<input name="resource_type" value="{{ item.resource_type }}"></label>
+      <label>Slug<input name="slug" value="{{ item.slug }}"></label>
+    </div>
+    <div class="form-grid-two">
+      <label>大类<input name="category" value="{{ item.category }}"></label>
+      <label>小分类<input name="subcategory" value="{{ item.subcategory }}"></label>
+    </div>
+    <label>标签<input name="tags" value="{{ ', '.join(item.tags) }}"></label>
+    <label>摘要<textarea name="summary" rows="5">{{ item.summary }}</textarea></label>
+    <label>保存理由<textarea name="save_reason" rows="4">{{ item.save_reason }}</textarea></label>
+    <div class="actions">
+      <button class="button primary" type="submit">保存修改</button>
+    </div>
+  </form>
+
+  <aside class="side-panel store-utility-card">
+    <p class="eyebrow">Local</p>
+    <h2>本地信息</h2>
+    <dl>
+      <dt>笔记路径</dt><dd>{{ item.note_path }}</dd>
+      <dt>仓库路径</dt><dd>{{ item.repo_path }}</dd>
+      <dt>Git 状态</dt><dd>{{ item.last_git_status or "未更新" }}</dd>
+      <dt>分类来源</dt><dd>{{ item.classification_source or "未知" }}</dd>
+      <dt>分类模型</dt><dd>{{ item.classification_provider or "无" }} {{ item.classification_model or "" }}</dd>
+      <dt>分类尝试</dt><dd>{{ item.classification_attempts }} 次</dd>
+      <dt>分类校验</dt><dd>{{ "; ".join(item.classification_errors) if item.classification_errors else "无" }}</dd>
+      <dt>置信度</dt><dd>{{ item.confidence }}</dd>
+      <dt>错误</dt><dd>{{ item.error or "无" }}</dd>
+      {% if item.deleted_at %}
+      <dt>删除时间</dt><dd>{{ item.deleted_at }}</dd>
+      {% endif %}
+    </dl>
+  </aside>
+</section>
+{% endblock %}
