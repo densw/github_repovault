@@ -11,6 +11,19 @@
   <a href="#license"><img alt="License" src="https://img.shields.io/badge/License-TBD-lightgrey?style=flat-square"></a>
 </p>
 
+<!-- Keep these links. Translations will automatically update with the README. -->
+<p align="center">
+  <a href="https://zdoc.app/de/SWshy/repovault">Deutsch</a> |
+  <a href="https://zdoc.app/en/SWshy/repovault">English</a> |
+  <a href="https://zdoc.app/es/SWshy/repovault">Español</a> |
+  <a href="https://zdoc.app/fr/SWshy/repovault">français</a> |
+  <a href="https://zdoc.app/ja/SWshy/repovault">日本語</a> |
+  <a href="https://zdoc.app/ko/SWshy/repovault">한국어</a> |
+  <a href="https://zdoc.app/pt/SWshy/repovault">Português</a> |
+  <a href="https://zdoc.app/ru/SWshy/repovault">Русский</a> |
+  <a href="https://zdoc.app/zh/SWshy/repovault">中文</a>
+</p>
+
 RepoVault 是一个本地优先的开源知识仓库管理器。它把你看到的 GitHub 仓库、技术文章、视频和工具链接收进本地 SQLite 索引，并自动写成 Obsidian 可直接阅读和维护的 Markdown vault。
 
 它面向一种很真实的工作流：看到好项目先收进来，不想立刻分类、不想手动写笔记、不想复制一堆信息。RepoVault 会帮你抓取元信息、调用 DeepSeek 或 OpenAI 分类、保存原生 README、同步 Git 仓库，并把内容整理成适合长期维护的本地知识库。
