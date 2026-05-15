@@ -6,16 +6,13 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from inspect import signature
 from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import quote, urlparse
 
 import requests
-try:
-    from huggingface_hub import hf_hub_download
-except ImportError:  # pragma: no cover - exercised through runtime error path.
-    hf_hub_download = None
 
 from app.config import AppSettings
 from app.services.classifier import ClassificationResult
@@ -43,6 +40,8 @@ ZH_README_CANDIDATES = [
     "README_中文.md",
 ]
 
+ZDOC_BASE_URL = "https://www.zdoc.app"
+
 
 @dataclass
 class ReadmeSyncResult:
@@ -57,57 +56,32 @@ class ReadmeSyncResult:
 class MarkdownTranslator:
     def __init__(self, settings: AppSettings):
         self.settings = settings
-        self._local_llm: Any | None = None
-        self._local_llm_lock = threading.Lock()
-        self._modelscope_runtime: tuple[Any, Any, Any] | None = None
-        self._modelscope_lock = threading.Lock()
+
+    @property
+    def provider(self) -> str:
+        return (self.settings.translation_provider or "zdoc").lower()
+
+    def translate_github_readme(self, owner: str, repo: str) -> str:
+        if self.provider != "zdoc":
+            raise RuntimeError("GitHub README translation is only available in zdoc mode")
+        markdown = _fetch_zdoc_markdown(owner, repo, timeout=max(self.settings.request_timeout_seconds, 30))
+        if not markdown:
+            raise RuntimeError(f"zdoc did not return a Chinese README for {owner}/{repo}")
+        return markdown
 
     def translate(self, markdown: str, progress: Any | None = None) -> str:
-        provider = (self.settings.translation_provider or "modelscope").lower()
-        if provider == "modelscope":
-            return self._translate_modelscope(markdown, progress=progress)
-        if provider == "local":
-            return self._translate_local(markdown)
+        provider = self.provider
+        if provider == "zdoc":
+            raise RuntimeError("zdoc mode needs a GitHub repository URL, not raw Markdown")
         if provider == "disabled":
             raise RuntimeError("README translation is disabled")
+        if provider != "api":
+            raise RuntimeError(f"Unsupported README translation provider: {provider}")
         if self.settings.effective_provider == "deepseek":
             return self._translate_deepseek(markdown)
         if self.settings.effective_provider == "openai":
             return self._translate_openai(markdown)
-        raise RuntimeError("No model provider configured for README translation")
-
-    def _translate_local(self, markdown: str) -> str:
-        chunks = _split_markdown(markdown, max_chars=3500)
-        return "\n\n".join(self._translate_local_chunk(chunk) for chunk in chunks)
-
-    def _translate_local_chunk(self, markdown: str) -> str:
-        llm = self._local_model()
-        response = llm.create_chat_completion(
-            messages=[{"role": "user", "content": _local_translation_prompt(markdown)}],
-            temperature=0,
-            max_tokens=self.settings.local_translation_max_tokens,
-            stream=False,
-        )
-        return _clean_local_translation(response["choices"][0]["message"]["content"])
-
-    def _local_model(self) -> Any:
-        if self._local_llm is not None:
-            return self._local_llm
-        with self._local_llm_lock:
-            if self._local_llm is not None:
-                return self._local_llm
-            Llama = _import_llama_cpp()
-            kwargs: dict[str, Any] = {
-                "n_ctx": self.settings.local_translation_n_ctx,
-                "verbose": False,
-            }
-            if self.settings.local_translation_n_threads:
-                kwargs["n_threads"] = self.settings.local_translation_n_threads
-            if self.settings.local_translation_model_path:
-                self._local_llm = Llama(model_path=str(Path(self.settings.local_translation_model_path).expanduser()), **kwargs)
-            else:
-                self._local_llm = Llama(model_path=str(_download_local_translation_model(self.settings)), **kwargs)
-            return self._local_llm
+        raise RuntimeError("API README translation needs DEEPSEEK_API_KEY or OPENAI_API_KEY")
 
     def _translate_deepseek(self, markdown: str) -> str:
         chunks = _split_markdown(markdown)
@@ -172,76 +146,6 @@ class MarkdownTranslator:
                         break
         return json.loads(text)["markdown"]
 
-    def _translate_modelscope(self, markdown: str, progress: Any | None = None) -> str:
-        chunks = _split_markdown(markdown, max_chars=1200)
-        translated: list[str] = []
-        total = len(chunks)
-        for index, chunk in enumerate(chunks, 1):
-            if progress:
-                progress({"phase": "translating", "chunk": index, "chunks": total})
-            translated.append(self._translate_modelscope_chunk(chunk))
-        return "\n\n".join(translated)
-
-    def _translate_modelscope_chunk(self, markdown: str) -> str:
-        tokenizer, model, torch = self._modelscope_model()
-        prompt = _modelscope_translation_prompt(markdown)
-        if hasattr(tokenizer, "apply_chat_template"):
-            prompt = tokenizer.apply_chat_template(
-                [{"role": "user", "content": prompt}],
-                tokenize=False,
-                add_generation_prompt=True,
-            )
-        inputs = tokenizer(prompt, return_tensors="pt")
-        device = getattr(model, "device", None)
-        if device is not None and hasattr(inputs, "to"):
-            inputs = inputs.to(device)
-        generate_kwargs = dict(inputs)
-        input_len = _input_token_length(generate_kwargs.get("input_ids"))
-
-        with torch.no_grad():
-            generated = model.generate(
-                **generate_kwargs,
-                max_new_tokens=_translation_max_new_tokens(markdown, self.settings.local_translation_max_tokens),
-                do_sample=False,
-                **_generation_token_kwargs(tokenizer, model),
-            )
-        output_ids = generated[0]
-        try:
-            output_ids = output_ids[input_len:]
-        except TypeError:
-            pass
-        return _clean_local_translation(_decode_modelscope_output(tokenizer, output_ids))
-
-    def _modelscope_model(self) -> tuple[Any, Any, Any]:
-        if self._modelscope_runtime is not None:
-            return self._modelscope_runtime
-        with self._modelscope_lock:
-            if self._modelscope_runtime is not None:
-                return self._modelscope_runtime
-            snapshot_download, AutoTokenizer, AutoModelForCausalLM, torch = _import_modelscope_stack()
-            model_dir = (
-                Path(self.settings.modelscope_translation_model_dir).expanduser()
-                if self.settings.modelscope_translation_model_dir
-                else Path(
-                    snapshot_download(
-                        self.settings.modelscope_translation_model_id,
-                        revision=self.settings.modelscope_translation_model_revision or "master",
-                    )
-                )
-            )
-            tokenizer = AutoTokenizer.from_pretrained(str(model_dir), trust_remote_code=True)
-            model = AutoModelForCausalLM.from_pretrained(
-                str(model_dir),
-                device_map="auto",
-                torch_dtype="auto",
-                trust_remote_code=True,
-            )
-            evaluated = model.eval()
-            if evaluated is not None:
-                model = evaluated
-            self._modelscope_runtime = (tokenizer, model, torch)
-            return self._modelscope_runtime
-
 
 class ReadmeSyncService:
     def __init__(
@@ -277,7 +181,7 @@ class ReadmeSyncService:
         zh_path = None
         zh_error = ""
         try:
-            zh_path = self._write_zh_readme(folder, original, readme_path.parent, readme_path)
+            zh_path = self._write_zh_readme(folder, original, readme_path.parent, readme_path, record.get("url", ""))
         except Exception as exc:  # noqa: BLE001 - original README is still useful if translation fails.
             zh_error = f"README_ZH sync failed: {exc}"
         self.vault_writer.refresh_indexes()
@@ -304,6 +208,9 @@ class ReadmeSyncService:
             elif zh_content:
                 zh_path = folder / "README_ZH.md"
                 zh_path.write_text(zh_content, encoding="utf-8")
+            elif self._uses_zdoc_translation():
+                zh_path = folder / "README_ZH.md"
+                self._write_zdoc_translation(zh_path, original["owner"], original["repo"])
             elif self.translator:
                 zh_path = folder / "README_ZH.md"
                 self._write_translation(zh_path, original["content"])
@@ -312,7 +219,7 @@ class ReadmeSyncService:
         self.vault_writer.refresh_indexes()
         return ReadmeSyncResult(True, note_path, zh_path, source=original["source"], zh_source="remote", error=zh_error)
 
-    def retry_translation_from_note(self, note_path: Path) -> ReadmeSyncResult:
+    def retry_translation_from_note(self, note_path: Path, source_url: str = "") -> ReadmeSyncResult:
         note_path = Path(note_path)
         if not note_path.exists():
             return ReadmeSyncResult(False, note_path, error=f"README markdown not found: {note_path}")
@@ -323,12 +230,25 @@ class ReadmeSyncService:
             return ReadmeSyncResult(True, note_path, None, source=str(note_path), zh_source="skipped")
         zh_path = note_path.parent / "README_ZH.md"
         try:
-            self._write_translation(zh_path, original)
+            if self._uses_zdoc_translation():
+                github = parse_github_url(source_url)
+                if github is None:
+                    raise RuntimeError("zdoc retry needs the original GitHub repository URL")
+                self._write_zdoc_translation(zh_path, github.owner, github.repo)
+            else:
+                self._write_translation(zh_path, original)
         except Exception as exc:  # noqa: BLE001 - keep retry visible to the user.
             return ReadmeSyncResult(False, note_path, zh_path, source=str(note_path), error=f"README_ZH sync failed: {exc}")
         return ReadmeSyncResult(True, note_path, zh_path, source=str(note_path), zh_source="retry")
 
-    def _write_zh_readme(self, folder: Path, original: str, readme_dir: Path, readme_path: Path) -> Path | None:
+    def _write_zh_readme(
+        self,
+        folder: Path,
+        original: str,
+        readme_dir: Path,
+        readme_path: Path,
+        source_url: str = "",
+    ) -> Path | None:
         if _looks_chinese(original):
             return None
         linked = _find_linked_zh_markdown(original, readme_dir)
@@ -337,27 +257,52 @@ class ReadmeSyncService:
         if candidate:
             zh_path.write_text(candidate.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
             return zh_path
+        if self._uses_zdoc_translation():
+            github = parse_github_url(source_url)
+            if github:
+                self._write_zdoc_translation(zh_path, github.owner, github.repo)
+                return zh_path
         if self.translator:
             self._write_translation(zh_path, original)
             return zh_path
         return None
 
-    def _write_translation(self, zh_path: Path, original: str) -> None:
+    def _uses_zdoc_translation(self) -> bool:
+        return bool(self.translator and getattr(self.translator, "provider", "") == "zdoc")
+
+    def _write_zdoc_translation(self, zh_path: Path, owner: str, repo: str) -> None:
         if not self.background_translation:
-            zh_path.write_text(self._translate(original), encoding="utf-8")
+            zh_path.write_text(self.translator.translate_github_readme(owner, repo), encoding="utf-8")
             return
-        zh_path.write_text("# README 中文翻译\n\n翻译生成中，稍后自动更新。\n", encoding="utf-8")
+        zh_path.write_text("# README Chinese translation\n\nFetching synchronized zdoc translation...\n", encoding="utf-8")
 
         def run_translation() -> None:
             try:
-                zh_path.write_text(self._translate(original), encoding="utf-8")
+                zh_path.write_text(self.translator.translate_github_readme(owner, repo), encoding="utf-8")
             except Exception as exc:  # noqa: BLE001 - keep original README and make failure visible.
-                zh_path.write_text(f"# README 中文翻译\n\n翻译失败：{exc}\n", encoding="utf-8")
+                zh_path.write_text(f"# README Chinese translation\n\nTranslation failed: {exc}\n", encoding="utf-8")
 
         if self.translation_executor:
             self.translation_executor.submit(run_translation)
         else:
             threading.Thread(target=run_translation, daemon=True).start()
+
+    def _write_translation(self, zh_path: Path, original: str) -> None:
+        if not self.background_translation:
+            zh_path.write_text(self._translate(original), encoding="utf-8")
+            return
+        zh_path.write_text("# README Chinese translation\n\nTranslation is running and will update this file when finished.\n", encoding="utf-8")
+
+        def run_api_translation() -> None:
+            try:
+                zh_path.write_text(self._translate(original), encoding="utf-8")
+            except Exception as exc:  # noqa: BLE001 - keep original README and make failure visible.
+                zh_path.write_text(f"# README Chinese translation\n\nTranslation failed: {exc}\n", encoding="utf-8")
+
+        if self.translation_executor:
+            self.translation_executor.submit(run_api_translation)
+        else:
+            threading.Thread(target=run_api_translation, daemon=True).start()
 
     def _translate(self, original: str) -> str:
         translate = self.translator.translate
@@ -520,124 +465,269 @@ def _fetch_relative_raw(original: dict[str, str], href: str) -> str | None:
     return response.text if response.ok else None
 
 
+def _fetch_zdoc_markdown(owner: str, repo: str, timeout: int = 30) -> str | None:
+    zdoc_url = f"{ZDOC_BASE_URL}/zh/{quote(owner, safe='')}/{quote(repo, safe='')}"
+    response = requests.get(
+        zdoc_url,
+        headers={"User-Agent": "RepoVault/0.1", "Accept": "text/html"},
+        timeout=timeout,
+    )
+    if not response.ok:
+        return None
+    markdown = _zdoc_html_to_markdown(response.text)
+    if not markdown or not _looks_chinese(markdown):
+        return None
+    return markdown
+
+
+def _zdoc_html_to_markdown(html: str) -> str:
+    parser = _ZdocMarkdownParser()
+    parser.feed(html)
+    parser.close()
+    return parser.markdown()
+
+
+class _ZdocMarkdownParser(HTMLParser):
+    VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.in_body = False
+        self.depth = 0
+        self.parts: list[str] = []
+        self.link_stack: list[str] = []
+        self.list_stack: list[str] = []
+        self.heading_level = 0
+        self.in_pre = False
+        self.quote_depth = 0
+        self.in_table = False
+        self.table_rows: list[list[str]] = []
+        self.current_row: list[str] | None = None
+        self.current_cell: list[str] | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attrs_dict = {key: value or "" for key, value in attrs}
+        if not self.in_body:
+            if tag == "div" and "markdown-body" in attrs_dict.get("class", ""):
+                self.in_body = True
+                self.depth = 1
+            return
+        if tag not in self.VOID_TAGS:
+            self.depth += 1
+        self._start_markdown_tag(tag, attrs_dict)
+
+    def handle_endtag(self, tag: str) -> None:
+        if not self.in_body:
+            return
+        self._end_markdown_tag(tag)
+        if tag not in self.VOID_TAGS:
+            self.depth -= 1
+        if self.depth <= 0:
+            self.in_body = False
+
+    def handle_data(self, data: str) -> None:
+        if not self.in_body or not data:
+            return
+        if self.in_pre:
+            self._emit(data)
+            return
+        text = re.sub(r"\s+", " ", data)
+        if text:
+            self._emit(text)
+
+    def handle_entityref(self, name: str) -> None:
+        self.handle_data(f"&{name};")
+
+    def handle_charref(self, name: str) -> None:
+        self.handle_data(f"&#{name};")
+
+    def markdown(self) -> str:
+        text = "".join(self.parts)
+        lines = [line.rstrip() for line in text.splitlines()]
+        text = "\n".join(lines).strip()
+        text = re.sub(r"\n{3,}", "\n\n", text)
+        text = re.sub(r"\n\n(```)", r"\n\1", text)
+        return text + "\n" if text else ""
+
+    def _start_markdown_tag(self, tag: str, attrs: dict[str, str]) -> None:
+        if self.in_table:
+            self._start_table_tag(tag, attrs)
+            return
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self.heading_level = int(tag[1])
+            self._blank_line()
+            self._emit("#" * self.heading_level + " ")
+        elif tag == "p":
+            self._blank_line()
+        elif tag == "br":
+            self._emit("\n")
+        elif tag == "hr":
+            self._blank_line()
+            self._emit("---")
+            self._blank_line()
+        elif tag in {"ul", "ol"}:
+            self.list_stack.append(tag)
+            self._newline()
+        elif tag == "li":
+            self._newline()
+            indent = "  " * max(len(self.list_stack) - 1, 0)
+            marker = "1. " if (self.list_stack[-1:] == ["ol"]) else "- "
+            self._emit(indent + marker)
+        elif tag == "a":
+            self.link_stack.append(attrs.get("href", ""))
+            self._emit("[")
+        elif tag == "img":
+            alt = attrs.get("alt", "").strip()
+            src = attrs.get("src", "").strip()
+            self._emit(f"![{alt}]({src})" if src else alt)
+        elif tag in {"strong", "b"}:
+            self._emit("**")
+        elif tag in {"em", "i"}:
+            self._emit("*")
+        elif tag in {"del", "s"}:
+            self._emit("~~")
+        elif tag == "blockquote":
+            self.quote_depth += 1
+            self._blank_line()
+            self._emit("> ")
+        elif tag == "pre":
+            self.in_pre = True
+            self._blank_line()
+            self._emit("```\n")
+        elif tag == "code" and not self.in_pre:
+            self._emit("`")
+        elif tag == "table":
+            self.in_table = True
+            self.table_rows = []
+            self.current_row = None
+            self.current_cell = None
+
+    def _end_markdown_tag(self, tag: str) -> None:
+        if self.in_table:
+            self._end_table_tag(tag)
+            return
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6", "p"}:
+            self.heading_level = 0
+            self._blank_line()
+        elif tag in {"ul", "ol"}:
+            if self.list_stack:
+                self.list_stack.pop()
+            self._newline()
+        elif tag == "li":
+            self._newline()
+        elif tag == "a":
+            href = self.link_stack.pop() if self.link_stack else ""
+            self._emit(f"]({href})" if href else "]")
+        elif tag in {"strong", "b"}:
+            self._emit("**")
+        elif tag in {"em", "i"}:
+            self._emit("*")
+        elif tag in {"del", "s"}:
+            self._emit("~~")
+        elif tag == "blockquote":
+            self.quote_depth = max(0, self.quote_depth - 1)
+            self._blank_line()
+        elif tag == "pre":
+            self.in_pre = False
+            self._emit("\n```")
+            self._blank_line()
+        elif tag == "code" and not self.in_pre:
+            self._emit("`")
+
+    def _start_table_tag(self, tag: str, attrs: dict[str, str]) -> None:
+        if tag == "tr":
+            self.current_row = []
+        elif tag in {"td", "th"}:
+            self.current_cell = []
+        elif tag == "a":
+            self.link_stack.append(attrs.get("href", ""))
+            self._emit("[")
+        elif tag == "img":
+            alt = attrs.get("alt", "").strip()
+            src = attrs.get("src", "").strip()
+            self._emit(f"![{alt}]({src})" if src else alt)
+        elif tag in {"strong", "b"}:
+            self._emit("**")
+        elif tag in {"em", "i"}:
+            self._emit("*")
+        elif tag == "code":
+            self._emit("`")
+        elif tag == "br":
+            self._emit("<br>")
+
+    def _end_table_tag(self, tag: str) -> None:
+        if tag in {"td", "th"}:
+            if self.current_row is not None:
+                cell = " ".join("".join(self.current_cell or []).split())
+                self.current_row.append(cell.replace("|", "\\|"))
+            self.current_cell = None
+        elif tag == "tr":
+            if self.current_row:
+                self.table_rows.append(self.current_row)
+            self.current_row = None
+        elif tag == "table":
+            self.in_table = False
+            self._emit_table()
+        elif tag == "a":
+            href = self.link_stack.pop() if self.link_stack else ""
+            self._emit(f"]({href})" if href else "]")
+        elif tag in {"strong", "b"}:
+            self._emit("**")
+        elif tag in {"em", "i"}:
+            self._emit("*")
+        elif tag == "code":
+            self._emit("`")
+
+    def _emit_table(self) -> None:
+        if not self.table_rows:
+            return
+        width = max(len(row) for row in self.table_rows)
+        rows = [row + [""] * (width - len(row)) for row in self.table_rows]
+        self._blank_line()
+        self._emit("| " + " | ".join(rows[0]) + " |\n")
+        self._emit("| " + " | ".join(["---"] * width) + " |\n")
+        for row in rows[1:]:
+            self._emit("| " + " | ".join(row) + " |\n")
+        self._blank_line()
+
+    def _emit(self, text: str) -> None:
+        if self.current_cell is not None:
+            self.current_cell.append(text)
+        else:
+            self.parts.append(text)
+
+    def _newline(self) -> None:
+        if self.current_cell is not None:
+            self.current_cell.append(" ")
+            return
+        if self.parts and not "".join(self.parts[-1:]).endswith("\n"):
+            self.parts.append("\n")
+
+    def _blank_line(self) -> None:
+        if self.current_cell is not None:
+            self.current_cell.append(" ")
+            return
+        text = "".join(self.parts)
+        if not text:
+            return
+        if text.endswith("\n\n"):
+            return
+        if text.endswith("\n"):
+            self.parts.append("\n")
+        else:
+            self.parts.append("\n\n")
+
+
 def _translation_messages(markdown: str) -> list[dict[str, str]]:
     system = (
-        "你是严谨的 Markdown 技术文档翻译器。把英文 README 翻译为简体中文，必须保留原生 Markdown 排版布局。"
-        "不要改代码块、表格结构、链接 URL、图片 URL、徽章、HTML 标签、frontmatter key、目录层级和列表缩进。"
-        "只翻译自然语言文本。必须输出 JSON：{\"markdown\":\"...\"}。"
+        "You are a careful technical Markdown translator. Translate README prose into Simplified Chinese. "
+        "Preserve Markdown exactly: heading levels, tables, list indentation, blockquotes, badges, image URLs, "
+        "links, HTML tags, code blocks, frontmatter keys, and relative paths. Translate natural language only. "
+        "Return strict JSON with one string field named markdown."
     )
-    user = "请翻译下面 Markdown，并保持排版不变：\n\n" + markdown
+    user = "Translate this Markdown README to Simplified Chinese while preserving the original formatting:\n\n" + markdown
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
-
-def _local_translation_prompt(markdown: str) -> str:
-    return (
-        "把下面的 Markdown README 翻译成简体中文。保持 Markdown 排版、标题层级、表格列数、列表缩进、"
-        "链接 URL、图片 URL、徽章、HTML 标签、代码块和 frontmatter key 不变。只输出翻译后的 Markdown，"
-        "不要解释，不要包裹代码围栏。\n\n"
-        f"{markdown}"
-    )
-
-
-def _modelscope_translation_prompt(markdown: str) -> str:
-    return (
-        "Translate this Markdown README into Simplified Chinese. Preserve the original Markdown structure exactly: "
-        "heading levels, tables, list indentation, blockquotes, badges, image URLs, links, HTML tags, code blocks, "
-        "frontmatter keys, and relative paths. Translate natural-language prose only. Return only the translated "
-        "Markdown, with no explanations and no fenced wrapper.\n\n"
-        f"{markdown}"
-    )
-
-
-def _clean_local_translation(text: str) -> str:
-    cleaned = text.strip()
-    if cleaned.startswith("```markdown"):
-        cleaned = cleaned.removeprefix("```markdown").strip()
-    if cleaned.startswith("```"):
-        cleaned = cleaned.removeprefix("```").strip()
-    if cleaned.endswith("```"):
-        cleaned = cleaned.removesuffix("```").strip()
-    return cleaned
-
-
-def _input_token_length(input_ids: Any) -> int:
-    shape = getattr(input_ids, "shape", None)
-    if shape is not None and len(shape) > 0:
-        return int(shape[-1])
-    try:
-        first = input_ids[0]
-    except (TypeError, KeyError, IndexError):
-        return 0
-    try:
-        return len(first)
-    except TypeError:
-        return 0
-
-
-def _translation_max_new_tokens(markdown: str, configured_limit: int) -> int:
-    estimated = int(len(markdown) * 0.9) + 160
-    return min(max(384, estimated), max(configured_limit, 384))
-
-
-def _generation_token_kwargs(tokenizer: Any, model: Any) -> dict[str, Any]:
-    config = getattr(model, "generation_config", None) or getattr(model, "config", None)
-    kwargs: dict[str, Any] = {}
-    eos_token_id = getattr(config, "eos_token_id", None) or getattr(tokenizer, "eos_token_id", None)
-    pad_token_id = getattr(config, "pad_token_id", None) or getattr(tokenizer, "pad_token_id", None)
-    if eos_token_id is not None:
-        kwargs["eos_token_id"] = eos_token_id
-    if pad_token_id is not None:
-        kwargs["pad_token_id"] = pad_token_id
-    return kwargs
-
-
-def _decode_modelscope_output(tokenizer: Any, output_ids: Any) -> str:
-    try:
-        return tokenizer.decode(output_ids, skip_special_tokens=True, clean_up_tokenization_spaces=False)
-    except TypeError:
-        return tokenizer.decode(output_ids, skip_special_tokens=True)
-
-
-def _import_modelscope_stack() -> tuple[Any, Any, Any, Any]:
-    try:
-        from modelscope import snapshot_download
-        from transformers import AutoModelForCausalLM, AutoTokenizer
-        import torch
-    except ImportError as exc:
-        raise RuntimeError(
-            "ModelScope README translation needs modelscope, transformers, torch, and accelerate. "
-            "Run: py -m pip install -r requirements.txt"
-        ) from exc
-    return snapshot_download, AutoTokenizer, AutoModelForCausalLM, torch
-
-
-def _import_llama_cpp() -> Any:
-    try:
-        from llama_cpp import Llama
-    except ImportError as exc:
-        raise RuntimeError(
-            "本地 README 翻译需要 llama-cpp-python。请先安装：pip install llama-cpp-python，"
-            "或在设置页把 README 翻译模式切到 api/disabled。"
-        ) from exc
-    return Llama
-
-
-def _download_local_translation_model(settings: AppSettings) -> Path:
-    if hf_hub_download is None:
-        raise RuntimeError(
-            "本地 README 翻译需要 huggingface-hub。请先安装：pip install huggingface-hub，"
-            "或在设置页填写 LOCAL_TRANSLATION_MODEL_PATH 指向本地 .gguf 文件。"
-        )
-    repo_dir = re.sub(r"[^A-Za-z0-9_.-]+", "-", settings.local_translation_model_repo).strip("-")
-    local_dir = settings.project_root / "models" / repo_dir
-    local_dir.mkdir(parents=True, exist_ok=True)
-    return Path(
-        hf_hub_download(
-            repo_id=settings.local_translation_model_repo,
-            filename=settings.local_translation_model_filename,
-            local_dir=str(local_dir),
-        )
-    )
 
 
 def _split_markdown(markdown: str, max_chars: int = 12000) -> list[str]:

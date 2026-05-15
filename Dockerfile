@@ -8,9 +8,7 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential \
         git \
-        libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt pyproject.toml ./
@@ -20,7 +18,7 @@ RUN python -m pip install --upgrade pip \
 COPY app ./app
 COPY README.md .env.example CONTRIBUTING.md SECURITY.md ./
 
-RUN mkdir -p data vault repos models
+RUN mkdir -p data vault repos
 
 EXPOSE 8011
 

@@ -11,9 +11,11 @@ def _project_root() -> Path:
 
 
 def _normalize_translation_provider(provider: str) -> str:
-    provider = (provider or "modelscope").lower()
-    if provider == "angelslim":
-        return "modelscope"
+    provider = (provider or "zdoc").lower()
+    if provider in {"angelslim", "modelscope", "local"}:
+        return "zdoc"
+    if provider not in {"zdoc", "api", "disabled"}:
+        return "zdoc"
     return provider
 
 
@@ -67,16 +69,7 @@ class AppSettings:
     github_api_base_url: str = "https://api.github.com"
     github_oauth_client_id: str = ""
     github_oauth_scope: str = "read:user public_repo"
-    translation_provider: str = "modelscope"
-    modelscope_translation_model_id: str = "AngelSlim/Hy-MT1.5-1.8B-1.25bit"
-    modelscope_translation_model_revision: str = "master"
-    modelscope_translation_model_dir: str = ""
-    local_translation_model_repo: str = "AngelSlim/Hy-MT1.5-1.8B-1.25bit-GGUF"
-    local_translation_model_filename: str = "Hy-MT1.5-1.8B-1.25bit.gguf"
-    local_translation_model_path: str = ""
-    local_translation_n_ctx: int = 8192
-    local_translation_n_threads: int = 0
-    local_translation_max_tokens: int = 4096
+    translation_provider: str = "zdoc"
     request_timeout_seconds: int = 25
     classification_max_attempts: int = 3
     classification_min_confidence: float = 0.55
@@ -93,24 +86,6 @@ class AppSettings:
         self.github_oauth_client_id = os.getenv("GITHUB_OAUTH_CLIENT_ID", self.github_oauth_client_id)
         self.github_oauth_scope = os.getenv("GITHUB_OAUTH_SCOPE", self.github_oauth_scope)
         self.translation_provider = _normalize_translation_provider(os.getenv("TRANSLATION_PROVIDER", self.translation_provider))
-        self.modelscope_translation_model_id = os.getenv(
-            "MODELSCOPE_TRANSLATION_MODEL_ID",
-            self.modelscope_translation_model_id,
-        )
-        self.modelscope_translation_model_revision = os.getenv(
-            "MODELSCOPE_TRANSLATION_MODEL_REVISION",
-            self.modelscope_translation_model_revision,
-        )
-        self.modelscope_translation_model_dir = os.getenv(
-            "MODELSCOPE_TRANSLATION_MODEL_DIR",
-            self.modelscope_translation_model_dir,
-        )
-        self.local_translation_model_repo = os.getenv("LOCAL_TRANSLATION_MODEL_REPO", self.local_translation_model_repo)
-        self.local_translation_model_filename = os.getenv(
-            "LOCAL_TRANSLATION_MODEL_FILENAME",
-            self.local_translation_model_filename,
-        )
-        self.local_translation_model_path = os.getenv("LOCAL_TRANSLATION_MODEL_PATH", self.local_translation_model_path)
 
     def ensure_directories(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -128,15 +103,6 @@ class AppSettings:
             "github_oauth_client_id",
             "github_oauth_scope",
             "translation_provider",
-            "modelscope_translation_model_id",
-            "modelscope_translation_model_revision",
-            "modelscope_translation_model_dir",
-            "local_translation_model_repo",
-            "local_translation_model_filename",
-            "local_translation_model_path",
-            "local_translation_n_ctx",
-            "local_translation_n_threads",
-            "local_translation_max_tokens",
             "request_timeout_seconds",
             "classification_max_attempts",
             "classification_min_confidence",
@@ -193,15 +159,6 @@ class AppSettings:
             "github_oauth_client_id": self.github_oauth_client_id,
             "github_oauth_scope": self.github_oauth_scope,
             "translation_provider": self.translation_provider,
-            "modelscope_translation_model_id": self.modelscope_translation_model_id,
-            "modelscope_translation_model_revision": self.modelscope_translation_model_revision,
-            "modelscope_translation_model_dir": self.modelscope_translation_model_dir,
-            "local_translation_model_repo": self.local_translation_model_repo,
-            "local_translation_model_filename": self.local_translation_model_filename,
-            "local_translation_model_path": self.local_translation_model_path,
-            "local_translation_n_ctx": self.local_translation_n_ctx,
-            "local_translation_n_threads": self.local_translation_n_threads,
-            "local_translation_max_tokens": self.local_translation_max_tokens,
             "request_timeout_seconds": self.request_timeout_seconds,
             "classification_max_attempts": self.classification_max_attempts,
             "classification_min_confidence": self.classification_min_confidence,

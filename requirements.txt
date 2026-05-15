@@ -5,10 +5,3 @@ jinja2
 requests
 pyyaml
 pytest
-modelscope
-transformers>=4.56.1,<6
-accelerate
-torch
-huggingface-hub
---extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
-llama-cpp-python

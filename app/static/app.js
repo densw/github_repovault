@@ -518,9 +518,6 @@ document.querySelector("#settings-form")?.addEventListener("submit", async (even
   data.request_timeout_seconds = Number(data.request_timeout_seconds || 25);
   data.classification_max_attempts = Number(data.classification_max_attempts || 3);
   data.classification_min_confidence = Number(data.classification_min_confidence || 0.55);
-  data.local_translation_n_ctx = Number(data.local_translation_n_ctx || 8192);
-  data.local_translation_n_threads = Number(data.local_translation_n_threads || 0);
-  data.local_translation_max_tokens = Number(data.local_translation_max_tokens || 4096);
   try {
     await requestJson("/api/settings", {
       method: "PUT",

@@ -4,6 +4,7 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from inspect import signature
 from pathlib import Path
 from typing import Any, List, Union
 from urllib.parse import quote
@@ -71,15 +72,6 @@ class SettingsPatch(BaseModel):
     github_oauth_client_id: str | None = None
     github_oauth_scope: str | None = None
     translation_provider: str | None = None
-    modelscope_translation_model_id: str | None = None
-    modelscope_translation_model_revision: str | None = None
-    modelscope_translation_model_dir: str | None = None
-    local_translation_model_repo: str | None = None
-    local_translation_model_filename: str | None = None
-    local_translation_model_path: str | None = None
-    local_translation_n_ctx: int | None = None
-    local_translation_n_threads: int | None = None
-    local_translation_max_tokens: int | None = None
     request_timeout_seconds: int | None = None
     classification_max_attempts: int | None = None
     classification_min_confidence: float | None = None
@@ -716,11 +708,23 @@ def _model_data(model: BaseModel) -> dict[str, Any]:
 
 
 def _migrate_obsolete_settings(store: KnowledgeStore, values: dict[str, Any]) -> dict[str, Any]:
-    obsolete = ["local_translation_api_base_url", "local_translation_api_model"]
+    obsolete = [
+        "local_translation_api_base_url",
+        "local_translation_api_model",
+        "modelscope_translation_model_id",
+        "modelscope_translation_model_revision",
+        "modelscope_translation_model_dir",
+        "local_translation_model_repo",
+        "local_translation_model_filename",
+        "local_translation_model_path",
+        "local_translation_n_ctx",
+        "local_translation_n_threads",
+        "local_translation_max_tokens",
+    ]
     if any(key in values for key in obsolete):
         values = store.delete_settings(obsolete)
-    if values.get("translation_provider") == "angelslim":
-        values = store.save_settings({"translation_provider": "modelscope"})
+    if values.get("translation_provider") in {"angelslim", "modelscope", "local"}:
+        values = store.save_settings({"translation_provider": "zdoc"})
     return values
 
 
@@ -836,7 +840,7 @@ def _sync_readme_item(
     classification = classification_from_item(item)
     if _has_failed_readme_translation(item) and hasattr(readme_syncer, "retry_translation_from_note"):
         source = "translation_retry"
-        result = readme_syncer.retry_translation_from_note(Path(item.get("note_path") or ""))
+        result = _retry_readme_translation(readme_syncer, Path(item.get("note_path") or ""), item.get("url") or "")
         if result.ok:
             updated = store.update_item(item["id"], {"note_path": str(result.note_path), "error": result.error or ""})
         else:
@@ -877,6 +881,19 @@ def _sync_readme_item(
     }
 
 
+def _retry_readme_translation(readme_syncer: Any, note_path: Path, source_url: str) -> ReadmeSyncResult:
+    retry = readme_syncer.retry_translation_from_note
+    try:
+        parameters = signature(retry).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    if "source_url" in parameters:
+        return retry(note_path, source_url=source_url)
+    if len(parameters) >= 2:
+        return retry(note_path, source_url)
+    return retry(note_path)
+
+
 def _has_failed_readme_translation(item: dict[str, Any]) -> bool:
     note_path = Path(item.get("note_path") or "")
     if not note_path.name:
@@ -892,6 +909,9 @@ def _has_failed_readme_translation(item: dict[str, Any]) -> bool:
         "翻译失败",
         "翻译生成中",
         "translation failed",
+        "Translation failed",
+        "Translation is running",
+        "Fetching synchronized zdoc translation",
         "Llama.from_pretrained",
         "huggingface-hub",
         "ModelScope README translation needs",

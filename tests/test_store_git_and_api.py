@@ -767,11 +767,11 @@ def test_web_pages_render_with_current_starlette_signature(tmp_path: Path):
     assert "github-device-start" in settings_page.text
     assert "github-device-copy" in settings_page.text
     assert "把这个授权码填到 GitHub 页面" in settings_page.text
-    assert "modelscope" in settings_page.text
-    assert "modelscope_translation_model_id" in settings_page.text
+    assert "zdoc" in settings_page.text
+    assert "modelscope_translation_model_id" not in settings_page.text
     assert "local_translation_api_base_url" not in settings_page.text
     assert "sub-nav-frosted" in settings_page.text
-    assert "Hy-MT1.5-1.8B-1.25bit" in settings_page.text
+    assert "Hy-MT1.5-1.8B-1.25bit" not in settings_page.text
 
 
 def test_startup_migrates_obsolete_angelslim_translation_settings(tmp_path: Path):
@@ -797,9 +797,9 @@ def test_startup_migrates_obsolete_angelslim_translation_settings(tmp_path: Path
 
     assert response.status_code == 200
     data = response.json()
-    assert data["translation_provider"] == "modelscope"
+    assert data["translation_provider"] == "zdoc"
     assert "local_translation_api_base_url" not in data
-    assert KnowledgeStore(settings.db_path).get_settings()["translation_provider"] == "modelscope"
+    assert KnowledgeStore(settings.db_path).get_settings()["translation_provider"] == "zdoc"
     assert "local_translation_api_base_url" not in KnowledgeStore(settings.db_path).get_settings()
 
 

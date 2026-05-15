@@ -9,7 +9,6 @@ __pycache__/
 data/
 vault/
 repos/
-models/
 
 .git/
 .gitignore

@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block subnav %}
-<span>设置</span>
-<span>分类：{{ settings.effective_provider }}</span>
-<span>翻译：{{ settings.translation_provider }}</span>
+<span>Settings</span>
+<span>Classification: {{ settings.effective_provider }}</span>
+<span>Translation: {{ settings.translation_provider }}</span>
 {% endblock %}
 {% block content %}
 <section class="product-tile-parchment settings-hero">
   <div class="hero-copy">
     <p class="eyebrow">Settings</p>
-    <h1>配置分类模型、README 翻译模型和本地路径。</h1>
-    <p class="lead">API key 只从环境变量或 `.env` 读取；README 翻译默认使用本地 Hy-MT 模型。</p>
+    <h1>Configure classification, README sync, and local paths.</h1>
+    <p class="lead">API keys are read from environment variables or `.env`. README Chinese translation now defaults to zdoc sync.</p>
   </div>
 </section>
 
@@ -44,42 +44,28 @@
 
     <div class="settings-divider"></div>
 
-    <label>README 翻译模式
+    <label>README translation
       <select name="translation_provider">
-        {% for provider in ["modelscope", "api", "local", "disabled"] %}
+        {% for provider in ["zdoc", "api", "disabled"] %}
         <option value="{{ provider }}" {% if settings.translation_provider == provider %}selected{% endif %}>{{ provider }}</option>
         {% endfor %}
       </select>
     </label>
-    <div class="form-grid-two">
-      <label>ModelScope 模型 ID<input name="modelscope_translation_model_id" value="{{ settings.modelscope_translation_model_id }}" placeholder="AngelSlim/Hy-MT1.5-1.8B-1.25bit"></label>
-      <label>ModelScope Revision<input name="modelscope_translation_model_revision" value="{{ settings.modelscope_translation_model_revision }}" placeholder="master"></label>
-    </div>
-    <label>ModelScope 本地模型目录<input name="modelscope_translation_model_dir" value="{{ settings.modelscope_translation_model_dir }}" placeholder="可选：D:\models\Hy-MT1.5-1.8B-1.25bit"></label>
-    <div class="form-grid-two">
-      <label>Legacy GGUF Repo<input name="local_translation_model_repo" value="{{ settings.local_translation_model_repo }}"></label>
-      <label>Legacy GGUF 文件<input name="local_translation_model_filename" value="{{ settings.local_translation_model_filename }}"></label>
-    </div>
-    <label>Legacy GGUF 路径<input name="local_translation_model_path" value="{{ settings.local_translation_model_path }}" placeholder="可选：D:\models\Hy-MT1.5-1.8B-1.25bit.gguf"></label>
-    <div class="form-grid-three">
-      <label>本地上下文<input name="local_translation_n_ctx" type="number" min="2048" step="1024" value="{{ settings.local_translation_n_ctx }}"></label>
-      <label>本地线程数<input name="local_translation_n_threads" type="number" min="0" value="{{ settings.local_translation_n_threads }}"></label>
-      <label>翻译输出上限<input name="local_translation_max_tokens" type="number" min="512" step="512" value="{{ settings.local_translation_max_tokens }}"></label>
-    </div>
+    <p class="field-help">zdoc mode fetches the synchronized Chinese README from https://www.zdoc.app/zh/&lt;owner&gt;/&lt;repo&gt;. API mode remains available as a DeepSeek/OpenAI fallback.</p>
 
     <div class="settings-divider"></div>
 
     <div class="form-grid-three">
-      <label>请求超时秒数<input name="request_timeout_seconds" type="number" value="{{ settings.request_timeout_seconds }}"></label>
-      <label>分类最大重试次数<input name="classification_max_attempts" type="number" min="1" max="5" value="{{ settings.classification_max_attempts }}"></label>
-      <label>最低 AI 置信度<input name="classification_min_confidence" type="number" min="0" max="1" step="0.05" value="{{ settings.classification_min_confidence }}"></label>
+      <label>Request timeout seconds<input name="request_timeout_seconds" type="number" value="{{ settings.request_timeout_seconds }}"></label>
+      <label>Classification retry attempts<input name="classification_max_attempts" type="number" min="1" max="5" value="{{ settings.classification_max_attempts }}"></label>
+      <label>Minimum AI confidence<input name="classification_min_confidence" type="number" min="0" max="1" step="0.05" value="{{ settings.classification_min_confidence }}"></label>
     </div>
     <div class="key-status">
       <span>DeepSeek key: {{ settings.api_keys.deepseek }}</span>
       <span>OpenAI key: {{ settings.api_keys.openai }}</span>
-      <span>生效分类：{{ settings.effective_provider }}</span>
+      <span>Active classifier: {{ settings.effective_provider }}</span>
     </div>
-    <button class="button primary" type="submit">保存设置</button>
+    <button class="button primary" type="submit">Save settings</button>
   </form>
 
   <section class="store-utility-card github-auth-card" aria-labelledby="github-auth-title">

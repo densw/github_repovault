@@ -7,13 +7,9 @@ services:
     env_file:
       - path: .env
         required: false
-    environment:
-      MODELSCOPE_CACHE: /app/models/modelscope-cache
-      HF_HOME: /app/models/huggingface
     volumes:
       - ./.env:/app/.env
       - ./data:/app/data
       - ./vault:/app/vault
       - ./repos:/app/repos
-      - ./models:/app/models
     restart: unless-stopped
