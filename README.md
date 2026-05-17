@@ -13,15 +13,15 @@
 
 <!-- Keep these links. Translations will automatically update with the README. -->
 <p align="center">
-  <a href="https://zdoc.app/de/SWshy/repovault">Deutsch</a> |
-  <a href="https://zdoc.app/en/SWshy/repovault">English</a> |
-  <a href="https://zdoc.app/es/SWshy/repovault">Español</a> |
-  <a href="https://zdoc.app/fr/SWshy/repovault">français</a> |
-  <a href="https://zdoc.app/ja/SWshy/repovault">日本語</a> |
-  <a href="https://zdoc.app/ko/SWshy/repovault">한국어</a> |
-  <a href="https://zdoc.app/pt/SWshy/repovault">Português</a> |
-  <a href="https://zdoc.app/ru/SWshy/repovault">Русский</a> |
-  <a href="https://zdoc.app/zh/SWshy/repovault">中文</a>
+  <a href="https://zdoc.app/de/SWshy/github_repovault">Deutsch</a> | 
+  <a href="https://zdoc.app/en/SWshy/github_repovault">English</a> | 
+  <a href="https://zdoc.app/es/SWshy/github_repovault">Español</a> | 
+  <a href="https://zdoc.app/fr/SWshy/github_repovault">français</a> | 
+  <a href="https://zdoc.app/ja/SWshy/github_repovault">日本語</a> | 
+  <a href="https://zdoc.app/ko/SWshy/github_repovault">한국어</a> | 
+  <a href="https://zdoc.app/pt/SWshy/github_repovault">Português</a> | 
+  <a href="https://zdoc.app/ru/SWshy/github_repovault">Русский</a> | 
+  <a href="https://zdoc.app/zh/SWshy/github_repovault">中文</a>
 </p>
 
 RepoVault is a local-first knowledge manager for people who collect useful open-source projects faster than they can organize them. Paste links, import GitHub activity or browser history, let an LLM classify the resource, and keep the result as Markdown that Obsidian can read directly.
