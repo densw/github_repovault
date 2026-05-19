@@ -32,29 +32,6 @@ def load_dotenv(path: Path) -> None:
         os.environ.setdefault(key, value)
 
 
-def write_dotenv_values(path: Path, values: dict[str, str]) -> None:
-    existing_lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    pending = {key: value for key, value in values.items()}
-    output: list[str] = []
-    for raw_line in existing_lines:
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#") or "=" not in raw_line:
-            output.append(raw_line)
-            continue
-        key, _ = raw_line.split("=", 1)
-        key = key.strip()
-        if key not in pending:
-            output.append(raw_line)
-            continue
-        value = pending.pop(key)
-        if value:
-            output.append(f"{key}={value}")
-    for key, value in pending.items():
-        if value:
-            output.append(f"{key}={value}")
-    path.write_text(("\n".join(output).rstrip() + "\n") if output else "", encoding="utf-8")
-
-
 @dataclass
 class AppSettings:
     project_root: Path = field(default_factory=_project_root)
@@ -67,8 +44,7 @@ class AppSettings:
     openai_base_url: str = "https://api.openai.com/v1"
     deepseek_base_url: str = "https://api.deepseek.com"
     github_api_base_url: str = "https://api.github.com"
-    github_oauth_client_id: str = ""
-    github_oauth_scope: str = "read:user public_repo"
+    github_token_override: str | None = None
     translation_provider: str = "zdoc"
     request_timeout_seconds: int = 25
     classification_max_attempts: int = 3
@@ -83,8 +59,6 @@ class AppSettings:
         self.openai_model = os.getenv("OPENAI_MODEL", self.openai_model)
         self.deepseek_model = os.getenv("DEEPSEEK_MODEL", self.deepseek_model)
         self.github_api_base_url = os.getenv("GITHUB_API_BASE_URL", self.github_api_base_url)
-        self.github_oauth_client_id = os.getenv("GITHUB_OAUTH_CLIENT_ID", self.github_oauth_client_id)
-        self.github_oauth_scope = os.getenv("GITHUB_OAUTH_SCOPE", self.github_oauth_scope)
         self.translation_provider = _normalize_translation_provider(os.getenv("TRANSLATION_PROVIDER", self.translation_provider))
 
     def ensure_directories(self) -> None:
@@ -100,8 +74,6 @@ class AppSettings:
             "openai_base_url",
             "deepseek_base_url",
             "github_api_base_url",
-            "github_oauth_client_id",
-            "github_oauth_scope",
             "translation_provider",
             "request_timeout_seconds",
             "classification_max_attempts",
@@ -109,6 +81,8 @@ class AppSettings:
         ):
             if key in values and values[key] not in (None, ""):
                 setattr(self, key, values[key])
+        if "github_token" in values and values["github_token"] is not None:
+            self.github_token_override = str(values["github_token"]).strip()
         if values.get("vault_root"):
             self.vault_root = Path(values["vault_root"])
         if values.get("repos_root"):
@@ -126,6 +100,8 @@ class AppSettings:
 
     @property
     def github_token(self) -> str:
+        if self.github_token_override is not None:
+            return self.github_token_override
         return os.getenv("GITHUB_TOKEN", "")
 
     @property
@@ -156,20 +132,17 @@ class AppSettings:
             "openai_base_url": self.openai_base_url,
             "deepseek_base_url": self.deepseek_base_url,
             "github_api_base_url": self.github_api_base_url,
-            "github_oauth_client_id": self.github_oauth_client_id,
-            "github_oauth_scope": self.github_oauth_scope,
             "translation_provider": self.translation_provider,
             "request_timeout_seconds": self.request_timeout_seconds,
             "classification_max_attempts": self.classification_max_attempts,
             "classification_min_confidence": self.classification_min_confidence,
+            "github_token_configured": bool(self.github_token),
             "api_keys": {
                 "deepseek": "configured" if self.deepseek_api_key else "missing",
                 "openai": "configured" if self.openai_api_key else "missing",
             },
             "github": {
                 "token": "configured" if self.github_token else "missing",
-                "oauth_client": "configured" if self.github_oauth_client_id else "missing",
-                "oauth_scope": self.github_oauth_scope,
                 "api_base_url": self.github_api_base_url,
             },
         }

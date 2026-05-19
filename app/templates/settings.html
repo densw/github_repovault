@@ -6,101 +6,160 @@
 {% endblock %}
 {% block content %}
 <section class="product-tile-parchment settings-hero">
-  <div class="hero-copy">
+  <div class="hero-copy settings-hero-copy">
     <p class="eyebrow">Settings</p>
-    <h1>Configure classification, README sync, and local paths.</h1>
-    <p class="lead">API keys are read from environment variables or `.env`. README Chinese translation now defaults to zdoc sync.</p>
+    <h1>Control how RepoVault reads, classifies, and stores links.</h1>
+    <p class="lead">Keep local paths, model routing, GitHub access, and README sync in one predictable workspace.</p>
+    <div class="settings-quick-status" aria-label="Current settings summary">
+      <span>Classifier: {{ settings.effective_provider }}</span>
+      <span>GitHub: {{ "token ready" if settings.github.token == "configured" else "anonymous" }}</span>
+      <span>README: {{ settings.translation_provider }}</span>
+    </div>
   </div>
 </section>
 
 <section class="product-tile-light settings-surface">
-  <div class="settings-stack">
-  <form id="settings-form" class="settings-form store-utility-card">
-    <label>分类 Provider
-      <select name="provider">
-        {% for provider in ["auto", "deepseek", "openai", "offline"] %}
-        <option value="{{ provider }}" {% if settings.provider == provider %}selected{% endif %}>{{ provider }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>Vault 路径<input name="vault_root" value="{{ settings.vault_root }}"></label>
-    <label>Repos 路径<input name="repos_root" value="{{ settings.repos_root }}"></label>
-    <div class="form-grid-two">
-      <label>DeepSeek 分类模型<input name="deepseek_model" value="{{ settings.deepseek_model }}"></label>
-      <label>OpenAI 分类模型<input name="openai_model" value="{{ settings.openai_model }}"></label>
+  <form id="settings-form" class="settings-form settings-layout">
+    <div class="settings-main">
+      <section class="settings-panel">
+        <div class="settings-panel-heading">
+          <div>
+            <p class="eyebrow">Classification</p>
+            <h2>Model routing</h2>
+          </div>
+          <span class="settings-badge">{{ settings.effective_provider }}</span>
+        </div>
+        <div class="form-grid-two">
+          <label>Provider
+            <select name="provider">
+              {% for provider in ["auto", "deepseek", "openai", "offline"] %}
+              <option value="{{ provider }}" {% if settings.provider == provider %}selected{% endif %}>{{ provider }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Minimum AI confidence
+            <input name="classification_min_confidence" type="number" min="0" max="1" step="0.05" value="{{ settings.classification_min_confidence }}">
+          </label>
+        </div>
+        <div class="form-grid-two">
+          <label>DeepSeek model
+            <input name="deepseek_model" value="{{ settings.deepseek_model }}">
+          </label>
+          <label>OpenAI model
+            <input name="openai_model" value="{{ settings.openai_model }}">
+          </label>
+        </div>
+        <div class="form-grid-two">
+          <label>DeepSeek Base URL
+            <input name="deepseek_base_url" value="{{ settings.deepseek_base_url }}">
+          </label>
+          <label>OpenAI Base URL
+            <input name="openai_base_url" value="{{ settings.openai_base_url }}">
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-panel">
+        <div class="settings-panel-heading">
+          <div>
+            <p class="eyebrow">Storage</p>
+            <h2>Local workspace</h2>
+          </div>
+        </div>
+        <div class="settings-path-grid">
+          <label>Vault path
+            <input name="vault_root" value="{{ settings.vault_root }}">
+          </label>
+          <label>Repos path
+            <input name="repos_root" value="{{ settings.repos_root }}">
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-panel github-settings-panel">
+        <div class="settings-panel-heading">
+          <div>
+            <p class="eyebrow">GitHub</p>
+            <h2>Personal access token</h2>
+          </div>
+          <span class="settings-badge">{{ "configured" if settings.github.token == "configured" else "anonymous" }}</span>
+        </div>
+        <div class="form-grid-two">
+          <label>GitHub API Base URL
+            <input name="github_api_base_url" value="{{ settings.github_api_base_url }}">
+          </label>
+          <label>GitHub Token
+            <input name="github_token" type="password" autocomplete="off" placeholder="GitHub Personal Access Token" value="">
+          </label>
+        </div>
+        <div class="settings-callout">
+          <strong>Runtime only</strong>
+          <span>Token 输入框不会回显已有密钥。保存后只更新当前服务；重启后继续生效需要手动写入 `.env`。</span>
+        </div>
+        <div class="settings-action-row">
+          <a class="button secondary" id="github-token-guide" href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">获取 Token</a>
+          <button class="button secondary" id="github-validate" type="button">校验 Token</button>
+          <button class="button secondary" id="github-clear-token" type="button">清除运行时 Token</button>
+        </div>
+      </section>
+
+      <section class="settings-panel">
+        <div class="settings-panel-heading">
+          <div>
+            <p class="eyebrow">README</p>
+            <h2>Sync and translation</h2>
+          </div>
+          <span class="settings-badge">{{ settings.translation_provider }}</span>
+        </div>
+        <div class="form-grid-two">
+          <label>README translation
+            <select name="translation_provider">
+              {% for provider in ["zdoc", "api", "disabled"] %}
+              <option value="{{ provider }}" {% if settings.translation_provider == provider %}selected{% endif %}>{{ provider }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Request timeout seconds
+            <input name="request_timeout_seconds" type="number" value="{{ settings.request_timeout_seconds }}">
+          </label>
+        </div>
+        <p class="field-help">zdoc mode fetches synchronized Chinese README pages from zdoc. API mode uses DeepSeek/OpenAI as a fallback translator.</p>
+      </section>
+
+      <section class="settings-panel">
+        <div class="settings-panel-heading">
+          <div>
+            <p class="eyebrow">Reliability</p>
+            <h2>Retry behavior</h2>
+          </div>
+        </div>
+        <div class="form-grid-two">
+          <label>Classification retry attempts
+            <input name="classification_max_attempts" type="number" min="1" max="5" value="{{ settings.classification_max_attempts }}">
+          </label>
+        </div>
+      </section>
     </div>
-    <div class="form-grid-two">
-      <label>DeepSeek Base URL<input name="deepseek_base_url" value="{{ settings.deepseek_base_url }}"></label>
-      <label>OpenAI Base URL<input name="openai_base_url" value="{{ settings.openai_base_url }}"></label>
-    </div>
 
-    <div class="settings-divider"></div>
+    <aside class="settings-sidebar" aria-label="Settings status">
+      <section class="settings-panel settings-status-panel">
+        <p class="eyebrow">Status</p>
+        <div class="status-list" id="github-status" data-token-status="{{ settings.github.token }}">
+          <span>GitHub Token <strong>{{ "已配置" if settings.github.token == "configured" else "未配置" }}</strong></span>
+          <span>Rate <strong>检测中</strong></span>
+        </div>
+        <div class="status-list">
+          <span>DeepSeek <strong>{{ settings.api_keys.deepseek }}</strong></span>
+          <span>OpenAI <strong>{{ settings.api_keys.openai }}</strong></span>
+          <span>Classifier <strong>{{ settings.effective_provider }}</strong></span>
+        </div>
+      </section>
 
-    <div class="form-grid-three">
-      <label>GitHub API Base URL<input name="github_api_base_url" value="{{ settings.github_api_base_url }}"></label>
-      <label>GitHub OAuth Client ID<input name="github_oauth_client_id" value="{{ settings.github_oauth_client_id }}" placeholder="可选，用于 Device Flow 登录"></label>
-      <label>GitHub OAuth Scope<input name="github_oauth_scope" value="{{ settings.github_oauth_scope }}"></label>
-    </div>
-
-    <div class="settings-divider"></div>
-
-    <label>README translation
-      <select name="translation_provider">
-        {% for provider in ["zdoc", "api", "disabled"] %}
-        <option value="{{ provider }}" {% if settings.translation_provider == provider %}selected{% endif %}>{{ provider }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <p class="field-help">zdoc mode fetches the synchronized Chinese README from https://www.zdoc.app/zh/&lt;owner&gt;/&lt;repo&gt;. API mode remains available as a DeepSeek/OpenAI fallback.</p>
-
-    <div class="settings-divider"></div>
-
-    <div class="form-grid-three">
-      <label>Request timeout seconds<input name="request_timeout_seconds" type="number" value="{{ settings.request_timeout_seconds }}"></label>
-      <label>Classification retry attempts<input name="classification_max_attempts" type="number" min="1" max="5" value="{{ settings.classification_max_attempts }}"></label>
-      <label>Minimum AI confidence<input name="classification_min_confidence" type="number" min="0" max="1" step="0.05" value="{{ settings.classification_min_confidence }}"></label>
-    </div>
-    <div class="key-status">
-      <span>DeepSeek key: {{ settings.api_keys.deepseek }}</span>
-      <span>OpenAI key: {{ settings.api_keys.openai }}</span>
-      <span>Active classifier: {{ settings.effective_provider }}</span>
-    </div>
-    <button class="button primary" type="submit">Save settings</button>
+      <section class="settings-panel settings-save-panel">
+        <button class="button primary settings-save-button" type="submit">Save settings</button>
+        <p class="field-help">Changes apply immediately after saving. Secrets stay hidden in API responses.</p>
+      </section>
+    </aside>
   </form>
-
-  <section class="store-utility-card github-auth-card" aria-labelledby="github-auth-title">
-    <div class="form-heading">
-      <p class="eyebrow">GitHub</p>
-      <h2 id="github-auth-title">登录与限流</h2>
-    </div>
-    <div class="key-status" id="github-status" data-token-status="{{ settings.github.token }}">
-      <span>Token: {{ "已保存（明文隐藏）" if settings.github.token == "configured" else "未保存" }}</span>
-      <span>OAuth App: {{ "已配置" if settings.github.oauth_client == "configured" else "未配置" }}</span>
-      <span>Rate: 检测中</span>
-    </div>
-    <form id="github-token-form" class="github-token-form">
-      <label>GitHub Token
-        <input name="token" type="password" autocomplete="off" placeholder="ghp_ / github_pat_ / gho_">
-      </label>
-      <div class="actions">
-        <button class="button primary" type="submit">保存 Token</button>
-        <button class="button secondary" id="github-logout" type="button">退出 GitHub</button>
-      </div>
-    </form>
-    <div class="github-device-box">
-      <div class="actions">
-        <button class="button secondary" id="github-device-start" type="button">生成授权码</button>
-        <a class="button secondary" id="github-device-link" href="https://github.com/login/device" target="_blank" rel="noreferrer" hidden>打开 GitHub</a>
-      </div>
-      <div class="device-code-panel" id="github-device-panel" hidden>
-        <span>把这个授权码填到 GitHub 页面</span>
-        <strong id="github-device-code"></strong>
-        <button class="button secondary compact" id="github-device-copy" type="button">复制</button>
-        <small id="github-device-hint">等待授权</small>
-      </div>
-      <p class="field-help">授权码由 RepoVault 生成，不会出现在 GitHub 页面。打开 GitHub 后，把这里显示的 8 位授权码输入进去即可。</p>
-    </div>
-  </section>
-  </div>
 </section>
 {% endblock %}

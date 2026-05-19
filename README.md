@@ -1,197 +1,121 @@
-# RepoVault
-
-<p align="center">
-  <strong>Turn GitHub repositories, articles, and videos into a local Obsidian knowledge vault.</strong>
-</p>
-
-<p align="center">
-  <a href="#quick-start"><img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white"></a>
-  <a href="#docker"><img alt="Docker" src="https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white"></a>
-  <a href="#obsidian-vault"><img alt="Obsidian" src="https://img.shields.io/badge/Obsidian-Markdown%20vault-7C3AED?style=flat-square"></a>
-  <a href="#license"><img alt="License" src="https://img.shields.io/badge/License-TBD-lightgrey?style=flat-square"></a>
-</p>
+# GitHub RepoVault
 
 <!-- Keep these links. Translations will automatically update with the README. -->
-<p align="center">
-  <a href="https://zdoc.app/de/SWshy/github_repovault">Deutsch</a> | 
-  <a href="https://zdoc.app/en/SWshy/github_repovault">English</a> | 
-  <a href="https://zdoc.app/es/SWshy/github_repovault">Español</a> | 
-  <a href="https://zdoc.app/fr/SWshy/github_repovault">français</a> | 
-  <a href="https://zdoc.app/ja/SWshy/github_repovault">日本語</a> | 
-  <a href="https://zdoc.app/ko/SWshy/github_repovault">한국어</a> | 
-  <a href="https://zdoc.app/pt/SWshy/github_repovault">Português</a> | 
-  <a href="https://zdoc.app/ru/SWshy/github_repovault">Русский</a> | 
-  <a href="https://zdoc.app/zh/SWshy/github_repovault">中文</a>
-</p>
+<a href="https://zdoc.app/de/SWshy/github_repovault">Deutsch</a> |
+<a href="https://zdoc.app/en/SWshy/github_repovault">English</a> |
+<a href="https://zdoc.app/es/SWshy/github_repovault">Español</a> |
+<a href="https://zdoc.app/fr/SWshy/github_repovault">français</a> |
+<a href="https://zdoc.app/ja/SWshy/github_repovault">日本語</a> |
+<a href="https://zdoc.app/ko/SWshy/github_repovault">한국어</a> |
+<a href="https://zdoc.app/pt/SWshy/github_repovault">Português</a> |
+<a href="https://zdoc.app/ru/SWshy/github_repovault">Русский</a> |
+<a href="https://zdoc.app/zh/SWshy/github_repovault">中文</a>
 
-RepoVault is a local-first knowledge manager for people who collect useful open-source projects faster than they can organize them. Paste links, import GitHub activity or browser history, let an LLM classify the resource, and keep the result as Markdown that Obsidian can read directly.
+GitHub RepoVault 是一个本地优先的 GitHub 资源知识库工具。它可以把 GitHub 仓库、文章和视频链接收集起来，自动抓取元数据、分类整理，并把仓库 README 同步成 Obsidian 可以直接打开的 Markdown 知识库。
 
-For GitHub repositories, RepoVault stores the project README as the primary note instead of replacing it with a thin generated summary. When a Chinese README is available, it is saved as `README_ZH.md`. If the repository does not provide one, RepoVault can fetch the synchronized Chinese README from [zdoc](https://www.zdoc.app/zh) at `https://www.zdoc.app/zh/<owner>/<repo>`.
+项目适合经常收藏开源项目、想把 Star / Watching / Fork 里的资源沉淀成本地资料库的人使用。所有运行数据默认保存在本机，API Key 和 GitHub Token 只从环境变量或 `.env` 读取，不会写入数据库。
 
-## Highlights
+## 界面预览
 
-- **Fast capture**: paste one or many URLs, or bulk-import GitHub repositories from browser history, Stars, Watching, and Forks.
-- **Obsidian-native output**: resources are written into a three-level vault structure: `category/subcategory/resource/README.md`.
-- **Native README first**: GitHub projects keep their upstream `README.md` content and Markdown layout.
-- **zdoc README translation**: synchronized Chinese README pages from zdoc are saved as `README_ZH.md` when no native Chinese README exists.
-- **AI-assisted classification**: DeepSeek or OpenAI can classify resources, generate summaries, tags, and folder names.
-- **Local Git maintenance**: source repositories live in `repos/`, outside the Obsidian vault; one button can clone or pull every GitHub project.
-- **Local-first storage**: SQLite, Markdown notes, and cloned repositories stay on your machine.
-- **GitHub auth support**: use a token or Device Flow to reduce anonymous API rate limits and import account activity.
+![RepoVault 首页预览](docs/images/home.svg)
 
-## Table of Contents
+## 主要功能
 
-- [Quick Start](#quick-start)
-- [Docker](#docker)
-- [How It Works](#how-it-works)
-- [Obsidian Vault](#obsidian-vault)
-- [README Sync and Translation](#readme-sync-and-translation)
-- [GitHub Integration](#github-integration)
-- [Configuration](#configuration)
-- [API Reference](#api-reference)
-- [Development](#development)
-- [Security](#security)
-- [Roadmap](#roadmap)
+- 批量导入链接：支持手动粘贴多个 URL。
+- GitHub 账号导入：支持导入 Star、Watching、Fork 的仓库。
+- 浏览器历史导入：从本地浏览器历史中提取访问过的 GitHub 仓库。
+- README 同步：优先保存上游仓库原始 `README.md`。
+- 中文 README：发现原生中文 README 时保存为 `README_ZH.md`，也可通过 zdoc 获取同步中文版本。
+- AI 辅助分类：可使用 DeepSeek 或 OpenAI 生成分类、摘要、标签和保存理由；没有 key 时会走离线兜底分类。
+- Obsidian 友好：按 `分类/子分类/资源名` 生成 Markdown 目录和索引。
+- 本地 Git 维护：可以把已保存的 GitHub 仓库 clone / pull 到本地 `repos/`。
+- 本地 Web 界面：FastAPI + Jinja2 模板 + 原生 JavaScript，无前端构建流程。
 
-## Quick Start
+## 技术栈
+
+- Python 3.10+
+- FastAPI
+- SQLite
+- Jinja2
+- 原生 JavaScript / CSS
+- pytest
+- Docker / Docker Compose
+
+## 快速开始
 
 ### Windows
 
 ```powershell
-git clone https://github.com/SWshy/repovault.git
-cd repovault
+git clone https://github.com/SWshy/github_repovault.git
+cd github_repovault
+
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
+
 py -m pip install -U pip
 py -m pip install -r requirements.txt
+
 Copy-Item .env.example .env
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8011
 ```
 
-Open <http://127.0.0.1:8011>.
+打开：
 
-### macOS or Linux
+```text
+http://127.0.0.1:8011
+```
+
+### macOS / Linux
 
 ```bash
-git clone https://github.com/SWshy/repovault.git
-cd repovault
+git clone https://github.com/SWshy/github_repovault.git
+cd github_repovault
+
 python3 -m venv .venv
 source .venv/bin/activate
+
 python -m pip install -U pip
 python -m pip install -r requirements.txt
+
 cp .env.example .env
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8011
 ```
 
-Open <http://127.0.0.1:8011>.
+打开：
 
-## Docker
+```text
+http://127.0.0.1:8011
+```
+
+## Docker 启动
 
 ```bash
-git clone https://github.com/SWshy/repovault.git
-cd repovault
+git clone https://github.com/SWshy/github_repovault.git
+cd github_repovault
 cp .env.example .env
 docker compose up --build
 ```
 
-Runtime data is kept on the host:
+默认服务地址：
 
 ```text
-./.env  -> local secrets and settings
-./data  -> SQLite database
-./vault -> Obsidian Markdown vault
-./repos -> cloned GitHub repositories
+http://127.0.0.1:8011
 ```
 
-## How It Works
-
-```mermaid
-flowchart LR
-  A["Paste or import links"] --> B["Fetch metadata"]
-  B --> C["Classify with DeepSeek / OpenAI / offline fallback"]
-  C --> D["Write Obsidian Markdown"]
-  D --> E["Sync GitHub README"]
-  E --> F["Find native Chinese README"]
-  F --> G["Fetch zdoc Chinese README when needed"]
-  E --> H["Clone or pull repos outside the vault"]
-```
-
-RepoVault keeps two separate local areas:
-
-- `vault/`: the Obsidian vault, containing Markdown notes, indexes, `README.md`, and optional `README_ZH.md`.
-- `repos/`: cloned Git repositories. This keeps large source trees out of Obsidian indexing.
-
-## Obsidian Vault
-
-Each resource gets a stable folder:
+Docker 会把运行数据挂载到宿主机：
 
 ```text
-vault/
-  AI/
-    Agents/
-      hkuds-nanobot/
-        README.md
-        README_ZH.md
-        _Index.md
+./.env   本地配置和密钥
+./data   SQLite 数据库
+./vault  Obsidian Markdown 知识库
+./repos  克隆下来的 GitHub 仓库
 ```
 
-Generated notes use flat YAML frontmatter so Obsidian properties remain readable:
+这些目录都属于本地运行产物，不建议提交到公开仓库。
 
-```yaml
-title: HKUDS/nanobot
-url: https://github.com/HKUDS/nanobot
-type: github
-category: AI
-subcategory: Agents
-tags: [ai, agent, llm]
-repo_path: repos/hkuds-nanobot
-status: ready
-```
+## 配置说明
 
-RepoVault also refreshes vault indexes so categories and subcategories stay navigable through Obsidian links.
-
-## README Sync and Translation
-
-GitHub README sync follows this order:
-
-1. Save the upstream README as `README.md`.
-2. If the README already looks Chinese, skip `README_ZH.md`.
-3. If the README links to a Chinese Markdown file, save that file as `README_ZH.md`.
-4. Try common Chinese README filenames such as `README_ZH.md`, `README_CN.md`, and `README.zh-CN.md`.
-5. In `zdoc` mode, fetch `https://www.zdoc.app/zh/<owner>/<repo>` and convert the translated README page back to Markdown.
-6. In `api` mode, use the configured DeepSeek or OpenAI key as an explicit fallback translator.
-
-The default is:
-
-```env
-TRANSLATION_PROVIDER=zdoc
-```
-
-Supported values:
-
-- `zdoc`: fetch synchronized Chinese README pages from zdoc.
-- `api`: translate Markdown through the configured DeepSeek or OpenAI provider.
-- `disabled`: save only upstream or native Chinese README files.
-
-## GitHub Integration
-
-RepoVault can work anonymously, but authenticated GitHub access is recommended for large imports or frequent README sync.
-
-Supported options:
-
-- `GITHUB_TOKEN`: a personal access token saved in `.env`.
-- GitHub Device Flow: configure `GITHUB_OAUTH_CLIENT_ID` in Settings, generate a user code, and authorize in the browser.
-
-GitHub-backed features:
-
-- repository metadata fetch
-- README fetch with higher rate limits
-- clone or pull all saved repositories
-- import Stars, Watching, and Forks
-
-## Configuration
-
-Copy `.env.example` to `.env` and fill only what you need:
+复制 `.env.example` 为 `.env` 后按需填写：
 
 ```env
 DEEPSEEK_API_KEY=
@@ -199,8 +123,6 @@ OPENAI_API_KEY=
 
 GITHUB_TOKEN=
 GITHUB_API_BASE_URL=https://api.github.com
-GITHUB_OAUTH_CLIENT_ID=
-GITHUB_OAUTH_SCOPE=read:user public_repo
 
 DEEPSEEK_MODEL=deepseek-v4-pro
 OPENAI_MODEL=gpt-5.5
@@ -208,101 +130,120 @@ OPENAI_MODEL=gpt-5.5
 TRANSLATION_PROVIDER=zdoc
 ```
 
-Most non-secret settings can also be edited from the local Settings page. API keys and GitHub tokens are read from environment variables or `.env`; they are not stored in SQLite.
+常用配置：
 
-## API Reference
+| 配置项 | 说明 |
+| --- | --- |
+| `DEEPSEEK_API_KEY` | DeepSeek API Key，用于 AI 分类或翻译兜底 |
+| `OPENAI_API_KEY` | OpenAI API Key，用于 AI 分类或翻译兜底 |
+| `GITHUB_TOKEN` | GitHub Personal Access Token，用于提高 API 限额 |
+| `GITHUB_API_BASE_URL` | GitHub API 地址，默认 `https://api.github.com` |
+| `TRANSLATION_PROVIDER` | 中文 README 来源，可选 `zdoc`、`api`、`disabled` |
 
-### Resources
+如果不配置 AI Key，项目仍可运行，只是分类和摘要会使用离线规则兜底。
 
-| Method | Endpoint | Description |
+## 工作流程
+
+```mermaid
+flowchart LR
+  A["提交链接或导入来源"] --> B["抓取网页 / GitHub 元数据"]
+  B --> C["AI 或离线规则分类"]
+  C --> D["写入 SQLite"]
+  D --> E["生成 Obsidian Markdown"]
+  E --> F["同步原始 README"]
+  F --> G["保存中文 README"]
+  F --> H["可选 clone / pull 仓库"]
+```
+
+核心目录分工：
+
+```text
+app/                 应用代码
+app/services/        分类、导入、GitHub、README 同步、Vault 写入等服务
+app/templates/       Jinja2 页面模板
+app/static/          前端 JavaScript 和 CSS
+tests/               pytest 测试
+data/                本地数据库，运行时生成，不提交
+vault/               本地 Obsidian 知识库，运行时生成，不提交
+repos/               本地克隆仓库，运行时生成，不提交
+```
+
+## API 概览
+
+| 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `POST` | `/api/links` | Submit one or more URLs. |
-| `GET` | `/api/items` | Query resources with filters. |
-| `PATCH` | `/api/items/{id}` | Update title, summary, category, tags, status, and other metadata. |
-| `DELETE` | `/api/items/{id}` | Move a resource to trash. |
-| `POST` | `/api/items/{id}/restore` | Restore a trashed resource. |
-| `DELETE` | `/api/items/{id}/permanent` | Permanently delete an index record. |
-| `POST` | `/api/items/{id}/reclassify` | Re-run AI classification. |
+| `POST` | `/api/links` | 提交一个或多个链接 |
+| `GET` | `/api/items` | 查询资源列表 |
+| `PATCH` | `/api/items/{id}` | 修改资源信息 |
+| `DELETE` | `/api/items/{id}` | 移入回收站 |
+| `POST` | `/api/items/{id}/restore` | 从回收站恢复 |
+| `DELETE` | `/api/items/{id}/permanent` | 永久删除索引记录 |
+| `POST` | `/api/items/{id}/reclassify` | 重新分类 |
+| `POST` | `/api/import/browser-history` | 从浏览器历史导入 GitHub 仓库 |
+| `POST` | `/api/import/github` | 从 GitHub Star / Watching / Fork 导入 |
+| `POST` | `/api/git/update/{id}` | 更新单个仓库并同步 README |
+| `POST` | `/api/git/update-all` | 更新全部 GitHub 仓库 |
+| `POST` | `/api/readme/backfill` | 批量补同步 README |
+| `GET` | `/api/settings` | 查看公开配置 |
+| `PUT` | `/api/settings` | 更新本地配置 |
+| `POST` | `/api/github/token` | 设置当前进程内的 GitHub Token |
+| `DELETE` | `/api/github/token` | 清除当前进程内的 GitHub Token |
 
-### Import
+导入接口支持 `?wait=1`，方便脚本等待任务完成。
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `POST` | `/api/import/browser-history` | Import GitHub repositories from local browser history. |
-| `POST` | `/api/import/github` | Import GitHub Stars, Watching, and Forks. |
-| `GET` | `/api/import/jobs/{job_id}` | Poll import progress. |
-
-Add `?wait=1` to import endpoints if a script needs blocking behavior.
-
-### Git and README
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `POST` | `/api/git/update/{id}` | Clone or pull one repository and sync README files. |
-| `POST` | `/api/git/update-all` | Clone or pull all GitHub repositories and sync README files. |
-| `POST` | `/api/readme/backfill` | Start a background README sync job. |
-| `GET` | `/api/readme/jobs/{job_id}` | Poll README sync progress. |
-
-### Settings and GitHub Auth
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/settings` | Read public settings. |
-| `PUT` | `/api/settings` | Update local settings. |
-| `GET` | `/api/github/status` | Check token, user, and rate limit status. |
-| `POST` | `/api/github/token` | Save GitHub token to `.env`. |
-| `DELETE` | `/api/github/token` | Remove GitHub token from `.env`. |
-| `POST` | `/api/github/device/start` | Start GitHub Device Flow. |
-| `POST` | `/api/github/device/poll` | Poll GitHub Device Flow. |
-
-## Development
+## 开发与测试
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
+
 python -m pytest
 python -m compileall app
 node --check app\static\app.js
 ```
 
-Project conventions:
+项目约定：
 
-- Backend: FastAPI with server-rendered Jinja templates.
-- Storage: SQLite plus local Markdown files.
-- Frontend: vanilla JavaScript and CSS, no Node build pipeline.
-- Tests: pytest and FastAPI TestClient.
+- 后端保持 FastAPI 服务和本地文件系统优先。
+- 前端使用原生 JavaScript，不引入 Node 构建链。
+- 新增配置时同步更新 `.env.example` 和 README。
+- 新增接口或关键行为时补充 pytest。
+- 不把 `.env`、数据库、个人知识库、克隆仓库、缓存目录提交到仓库。
 
-## Security
+## 安全说明
 
-- Secrets are loaded from environment variables or `.env`.
-- `.env`, `data/`, `vault/`, and `repos/` are ignored for public release.
-- GitHub tokens should use the smallest practical scope.
-- Device Flow tokens are written to `.env` only after authorization succeeds.
+请不要提交以下内容：
 
-## Troubleshooting
+- `.env`
+- `data/`
+- `vault/`
+- `repos/`
+- `.venv/`
+- `.idea/`
+- `.pytest_cache/`
+- 任何 API Key、GitHub Token、私钥、Cookie、浏览器历史数据库
 
-### GitHub API 403 or rate limit is exhausted
+仓库中的 `.env.example` 只保留空字段，真实密钥只放在本地 `.env` 或系统环境变量中。
 
-Save a GitHub token in Settings, then retry README sync or import. RepoVault displays rate-limit information in the Settings page.
+GitHub Token 建议使用最小权限。公开仓库 README 同步通常只需要读取公开内容；如果访问私有仓库，请按实际需要授予只读权限。
 
-### GitHub Device Flow does not show a code
+## 常见问题
 
-Check that the OAuth App Client ID is correct and Device Flow is enabled in GitHub OAuth App settings. RepoVault surfaces GitHub errors such as `device_flow_disabled` and `incorrect_client_credentials` directly in the UI.
+### GitHub API 403 或限额不足
 
-### zdoc translation is missing
+在 `.env` 中设置 `GITHUB_TOKEN`，或在设置页临时粘贴 GitHub Personal Access Token 后重试。
 
-Open `https://www.zdoc.app/zh/<owner>/<repo>` in a browser. If zdoc has not generated that repository yet or the page is unavailable, switch `TRANSLATION_PROVIDER=api` or keep only the upstream README.
+### 没有生成中文 README
 
-## Roadmap
+检查 `TRANSLATION_PROVIDER`：
 
-- Richer background job history for long imports and README sync.
-- Better Obsidian templates for personal notes and update logs.
-- Optional browser extension for one-click capture.
-- More import sources for newsletters, bookmarks, and watch-later queues.
+- `zdoc`：尝试从 zdoc 获取中文 README。
+- `api`：使用已配置的 DeepSeek 或 OpenAI 翻译。
+- `disabled`：只保存上游原始 README 和仓库内已有中文 README。
 
-## Contributing
+### 不想提交个人知识库内容
 
-Issues and pull requests are welcome. For larger changes, open an issue first with the workflow, data model, or UI change you want to make.
+保持默认 `.gitignore` 即可。`vault/`、`data/`、`repos/` 都会被忽略。
 
-## License
+## 许可证
 
-No license has been selected yet. Add a license before distributing or accepting external contributions.
+当前项目暂未指定开源许可证。公开分发或接受外部贡献前，建议先补充明确的 License。

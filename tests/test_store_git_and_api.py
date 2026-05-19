@@ -570,15 +570,16 @@ def test_api_and_home_page_support_subcategory_filter(tmp_path: Path):
     )
 
     filtered = client.get("/api/items?subcategory=长文")
-    home = client.get("/?subcategory=长文")
+    resources = client.get("/resources?category=资料&subcategory=长文")
 
     assert filtered.status_code == 200
     assert filtered.json()["total"] == 1
     assert filtered.json()["items"][0]["title"] == "Long Article"
-    assert '<select name="subcategory"' in home.text
-    assert '<option value="长文" selected' in home.text
-    assert "Long Article" in home.text
-    assert home.text.count('<article class="resource-card">') == 1
+    assert resources.status_code == 200
+    assert "resource-nav" in resources.text
+    assert "长文" in resources.text
+    assert "Long Article" in resources.text
+    assert resources.text.count('<article class="resource-card">') == 1
 
 
 def test_api_skips_duplicate_urls_without_refetching(tmp_path: Path):
@@ -744,29 +745,34 @@ def test_web_pages_render_with_current_starlette_signature(tmp_path: Path):
     client = TestClient(app)
 
     home = client.get("/")
+    resources = client.get("/resources")
     settings_page = client.get("/settings")
 
     assert home.status_code == 200
     assert "RepoVault" in home.text
     assert "global-nav" in home.text
     assert "product-tile-parchment" in home.text
-    assert "resource-grid" in home.text
-    assert "filter-shell" in home.text
-    assert "filter-selects" in home.text
     assert 'id="sync-readmes"' in home.text
     assert 'id="paste-links"' in home.text
     assert 'id="link-meter"' in home.text
     assert 'id="import-browser-history"' in home.text
     assert 'id="import-github-account"' in home.text
-    assert 'id="search-suggestions"' in home.text
-    assert '<select name="type"' in home.text
-    assert '<select name="category"' in home.text
+    assert "resource-grid" not in home.text
+    assert resources.status_code == 200
+    assert "resource-library" in resources.text
+    assert "resource-nav" in resources.text
+    assert "resource-toolbar" in resources.text
+    assert 'id="search-suggestions"' in resources.text
+    assert 'name="sort"' in resources.text
+    assert '<select name="type"' not in resources.text
+    assert '<select name="category"' not in resources.text
+    assert 'id="link-form"' not in resources.text
     assert settings_page.status_code == 200
     assert "settings-form" in settings_page.text
-    assert "github-token-form" in settings_page.text
-    assert "github-device-start" in settings_page.text
-    assert "github-device-copy" in settings_page.text
-    assert "把这个授权码填到 GitHub 页面" in settings_page.text
+    assert 'name="github_token"' in settings_page.text
+    assert 'id="github-token-guide"' in settings_page.text
+    assert 'id="github-validate"' in settings_page.text
+    assert "Device Flow" not in settings_page.text
     assert "zdoc" in settings_page.text
     assert "modelscope_translation_model_id" not in settings_page.text
     assert "local_translation_api_base_url" not in settings_page.text

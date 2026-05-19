@@ -7,9 +7,12 @@
 {% block content %}
 <section class="product-tile-parchment hero-vault">
   <div class="hero-copy">
-    <p class="eyebrow">Capture</p>
+    <p class="eyebrow">RepoVault</p>
     <h1>把开源项目、文章和视频沉淀成 Obsidian 知识库。</h1>
     <p class="lead">粘贴链接后自动抓取元信息、分类、同步 README，并把 GitHub 源码维护在 vault 外部。</p>
+    <div class="hero-actions">
+      <a class="button secondary" href="/resources">打开资源页</a>
+    </div>
   </div>
   <form id="link-form" class="capture-panel" aria-label="保存链接">
     <div class="capture-heading">
@@ -59,107 +62,5 @@
       </div>
     </div>
   </form>
-</section>
-
-<section class="product-tile-dark command-band compact-command">
-  <div>
-    <p class="eyebrow">Search</p>
-    <h2>快速定位资源。</h2>
-  </div>
-  <form method="get" class="filter-shell" id="filter-form" aria-label="筛选资源">
-    <div class="search-field">
-      <input
-        name="q"
-        value="{{ filters.q }}"
-        placeholder="搜索标题、摘要、URL、标签"
-        list="search-suggestions"
-        autocomplete="off"
-      >
-      <datalist id="search-suggestions">
-        {% for value in filter_options.suggestions %}
-        <option value="{{ value }}"></option>
-        {% endfor %}
-      </datalist>
-    </div>
-    <div class="filter-selects">
-      <select name="type" aria-label="类型">
-        <option value="">类型</option>
-        {% for value in filter_options.types %}
-        <option value="{{ value }}" {% if filters.type == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-      <select name="category" aria-label="大类">
-        <option value="">大类</option>
-        {% for value in filter_options.categories %}
-        <option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-      <select name="subcategory" aria-label="小分类">
-        <option value="">小分类</option>
-        {% for value in filter_options.subcategories %}
-        <option value="{{ value }}" {% if filters.subcategory == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-      <select name="tag" aria-label="标签">
-        <option value="">标签</option>
-        {% for value in filter_options.tags %}
-        <option value="{{ value }}" {% if filters.tag == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-      <select name="status" aria-label="状态">
-        <option value="">状态</option>
-        {% for value in filter_options.statuses %}
-        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ value }}</option>
-        {% endfor %}
-      </select>
-      <button class="button secondary dark filter-button" type="submit">筛选</button>
-      <a class="reset-link" href="/">重置</a>
-    </div>
-  </form>
-</section>
-
-<section class="product-tile-light resource-section">
-  <div class="section-title">
-    <div>
-      <p class="eyebrow">Library</p>
-      <h2>资源库</h2>
-    </div>
-    <span class="count-pill">{{ total }} 条</span>
-  </div>
-
-  <div class="resource-grid">
-    {% for item in items %}
-    <article class="resource-card">
-      <div class="card-topline">
-        <span class="type-chip">{{ item.resource_type }}</span>
-        <span class="status-chip">{{ item.status }}</span>
-      </div>
-      <h3><a href="/items/{{ item.id }}">{{ item.title or item.url }}</a></h3>
-      <p class="resource-url">{{ item.url }}</p>
-      <p class="resource-summary">{{ item.summary or "还没有摘要，打开详情页补充或重新 AI 分类。" }}</p>
-      <div class="taxonomy">{{ item.category }} / {{ item.subcategory }}</div>
-      <div class="classification-trace">
-        分类来源：{{ item.classification_source or "未知" }}
-        {% if item.classification_model %} · {{ item.classification_model }}{% endif %}
-        {% if item.classification_attempts %} · {{ item.classification_attempts }} 次{% endif %}
-      </div>
-      <div class="tag-row">
-        {% for tag in item.tags[:6] %}
-        <span>{{ tag }}</span>
-        {% endfor %}
-      </div>
-      <div class="card-footer">
-        <a class="text-link" href="/items/{{ item.id }}">查看详情</a>
-        <button class="text-button danger-text" type="button" data-trash-item="{{ item.id }}">移入垃圾桶</button>
-        <time>{{ item.updated_at }}</time>
-      </div>
-    </article>
-    {% else %}
-    <div class="empty-state">
-      <h3>还没有资源。</h3>
-      <p>从上方保存一个 GitHub、文章或视频链接开始。</p>
-    </div>
-    {% endfor %}
-  </div>
 </section>
 {% endblock %}

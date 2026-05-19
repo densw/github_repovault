@@ -370,13 +370,12 @@ function renderGitHubStatus(payload) {
   const github = payload.github || {};
   const rate = status.rate || {};
   const rateText = rate.remaining && rate.limit ? `${rate.remaining}/${rate.limit}` : "未知";
-  const userText = status.user ? `@${status.user}` : github.token === "configured" ? "已配置" : "未登录";
-  const tokenText = github.token === "configured" ? "已保存（明文隐藏）" : "未保存";
-  const oauthText = github.oauth_client === "configured" ? "已配置" : "未配置";
+  const userText = status.user ? `@${status.user}` : github.token === "configured" ? "已配置" : "未配置";
+  const tokenText = github.token === "configured" ? "已配置（明文隐藏）" : "未配置";
+  const errorText = status.error ? `<span>GitHub: ${status.error}</span>` : `<span>GitHub: ${userText}</span>`;
   panel.innerHTML = `
     <span>Token: ${tokenText}</span>
-    <span>OAuth App: ${oauthText}</span>
-    <span>GitHub: ${userText}</span>
+    ${errorText}
     <span>Rate: ${rateText}</span>
   `;
 }
@@ -395,19 +394,28 @@ async function refreshGitHubStatus() {
 
 refreshGitHubStatus();
 
-document.querySelector("#github-token-form")?.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = event.currentTarget;
-  const release = setBusy(form.querySelector("button[type='submit']"), "正在保存...");
-  const token = new FormData(form).get("token");
+document.querySelector("#github-token-guide")?.addEventListener("click", async (event) => {
   try {
-    await requestJson("/api/github/token", {
+    const payload = await requestJson("/api/settings/token-guide");
+    if (payload.obtain_url) {
+      event.currentTarget.href = payload.obtain_url;
+    }
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.querySelector("#github-validate")?.addEventListener("click", async (event) => {
+  const form = document.querySelector("#settings-form");
+  const release = setBusy(event.currentTarget, "正在校验...");
+  try {
+    const data = form ? Object.fromEntries(new FormData(form).entries()) : {};
+    const payload = await requestJson("/api/settings/validate", {
       method: "POST",
-      body: JSON.stringify({ token }),
+      body: JSON.stringify(data),
     });
-    form.reset();
-    showToast("GitHub Token 已保存");
-    await refreshGitHubStatus();
+    renderGitHubStatus(payload);
+    showToast(payload.status?.error ? `GitHub Token 校验失败：${payload.status.error}` : "GitHub Token 校验完成");
   } catch (error) {
     showToast(error.message);
   } finally {
@@ -415,99 +423,18 @@ document.querySelector("#github-token-form")?.addEventListener("submit", async (
   }
 });
 
-document.querySelector("#github-logout")?.addEventListener("click", async (event) => {
-  const release = setBusy(event.currentTarget, "正在退出...");
+document.querySelector("#github-clear-token")?.addEventListener("click", async (event) => {
+  const release = setBusy(event.currentTarget, "正在清除...");
   try {
     await requestJson("/api/github/token", { method: "DELETE" });
-    showToast("GitHub Token 已清除");
+    const tokenInput = document.querySelector("input[name='github_token']");
+    if (tokenInput) tokenInput.value = "";
+    showToast("运行时 GitHub Token 已清除");
     await refreshGitHubStatus();
   } catch (error) {
     showToast(error.message);
   } finally {
     release();
-  }
-});
-
-let githubDeviceTimer = null;
-
-function scheduleGitHubDevicePoll(deviceCode, intervalSeconds) {
-  window.clearTimeout(githubDeviceTimer);
-  githubDeviceTimer = window.setTimeout(async () => {
-    const hint = document.querySelector("#github-device-hint");
-    try {
-      const payload = await requestJson("/api/github/device/poll", {
-        method: "POST",
-        body: JSON.stringify({ device_code: deviceCode }),
-      });
-      if (payload.authenticated) {
-        if (hint) hint.textContent = "授权完成，Token 已保存到 .env，明文不会展示";
-        showToast("GitHub 登录成功，Token 已保存");
-        await refreshGitHubStatus();
-        return;
-      }
-      if (payload.error === "authorization_pending") {
-        if (hint) hint.textContent = "等待授权";
-        scheduleGitHubDevicePoll(deviceCode, payload.interval || intervalSeconds);
-        return;
-      }
-      if (payload.error === "slow_down") {
-        const nextInterval = payload.interval || intervalSeconds + 5;
-        if (hint) hint.textContent = `轮询放慢到 ${nextInterval}s`;
-        scheduleGitHubDevicePoll(deviceCode, nextInterval);
-        return;
-      }
-      throw new Error(payload.error_description || payload.error || "GitHub 授权失败");
-    } catch (error) {
-      if (hint) hint.textContent = error.message;
-      showToast(error.message);
-    }
-  }, Math.max(intervalSeconds || 5, 1) * 1000);
-}
-
-document.querySelector("#github-device-start")?.addEventListener("click", async (event) => {
-  const release = setBusy(event.currentTarget, "正在请求...");
-  const panel = document.querySelector("#github-device-panel");
-  const code = document.querySelector("#github-device-code");
-  const link = document.querySelector("#github-device-link");
-  const hint = document.querySelector("#github-device-hint");
-  const copy = document.querySelector("#github-device-copy");
-  try {
-    const payload = await requestJson("/api/github/device/start", { method: "POST" });
-    if (!payload.user_code || !payload.device_code || !(payload.verification_uri || payload.verification_uri_complete)) {
-      throw new Error("GitHub 没有返回授权码，请检查 OAuth Client ID 和 Device Flow 设置");
-    }
-    const authUrl = payload.verification_uri_complete || payload.verification_uri;
-    if (panel) panel.hidden = false;
-    if (code) code.textContent = payload.user_code;
-    if (copy) {
-      copy.dataset.code = payload.user_code;
-      copy.hidden = false;
-    }
-    if (hint) hint.textContent = "请在 GitHub Device Activation 页面输入上面的授权码";
-    if (link) {
-      link.href = authUrl;
-      link.hidden = false;
-    }
-    window.open(authUrl, "_blank", "noreferrer");
-    scheduleGitHubDevicePoll(payload.device_code, payload.interval || 5);
-  } catch (error) {
-    showToast(error.message);
-  } finally {
-    release();
-  }
-});
-
-document.querySelector("#github-device-copy")?.addEventListener("click", async (event) => {
-  const code = event.currentTarget.dataset.code || document.querySelector("#github-device-code")?.textContent || "";
-  if (!code) {
-    showToast("还没有生成授权码");
-    return;
-  }
-  try {
-    await navigator.clipboard.writeText(code);
-    showToast("授权码已复制");
-  } catch (error) {
-    showToast(`授权码：${code}`);
   }
 });
 

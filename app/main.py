@@ -19,7 +19,7 @@ from app.config import AppSettings
 from app.database import KnowledgeStore
 from app.services.classifier import build_classifier
 from app.services.git_service import GitService
-from app.services.github_auth import GitHubClient, clear_github_token, save_github_token
+from app.services.github_auth import TOKEN_GUIDE_URL, GitHubClient, clear_github_token, save_github_token
 from app.services.ingest import IngestService, classification_from_item
 from app.services.import_sources import BrowserHistoryImporter, GitHubAccountImporter, ImportCandidate
 from app.services.metadata import MetadataFetcher
@@ -69,8 +69,7 @@ class SettingsPatch(BaseModel):
     openai_base_url: str | None = None
     deepseek_base_url: str | None = None
     github_api_base_url: str | None = None
-    github_oauth_client_id: str | None = None
-    github_oauth_scope: str | None = None
+    github_token: str | None = None
     translation_provider: str | None = None
     request_timeout_seconds: int | None = None
     classification_max_attempts: int | None = None
@@ -79,10 +78,6 @@ class SettingsPatch(BaseModel):
 
 class GitHubTokenPayload(BaseModel):
     token: str
-
-
-class GitHubDevicePollPayload(BaseModel):
-    device_code: str
 
 
 def _now_iso() -> str:
@@ -295,37 +290,50 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     def index(
         request: Request,
-        q: str = "",
-        type: str = Query("", alias="type"),
-        category: str = "",
-        subcategory: str = "",
-        tag: str = "",
-        status: str = "",
     ) -> HTMLResponse:
-        items = store.list_items(
-            q=q,
-            resource_type=type,
-            category=category,
-            subcategory=subcategory,
-            tag=tag,
-            status=status,
-        )
-        filter_options = _filter_options(store.list_items())
         return templates.TemplateResponse(
             request,
             "index.html",
+            {
+                "total": len(store.list_items()),
+                "settings": settings.public_dict(),
+            },
+        )
+
+    @app.get("/resources", response_class=HTMLResponse)
+    def resources_page(
+        request: Request,
+        q: str = "",
+        category: str = "",
+        subcategory: str = "",
+        sort: str = "stars",
+    ) -> HTMLResponse:
+        sort = _normalize_sort(sort)
+        items = store.list_items(
+            q=q,
+            category=category,
+            subcategory=subcategory,
+        )
+        items = _prepare_resource_items(items, sort)
+        all_items = _prepare_resource_items(store.list_items(), sort)
+        filter_options = _filter_options(all_items)
+        sort_options = _sort_options()
+        return templates.TemplateResponse(
+            request,
+            "resources.html",
             {
                 "items": items,
                 "total": len(items),
                 "filters": {
                     "q": q,
-                    "type": type,
                     "category": category,
                     "subcategory": subcategory,
-                    "tag": tag,
-                    "status": status,
+                    "sort": sort,
                 },
                 "filter_options": filter_options,
+                "sort_options": sort_options,
+                "sort_label": dict(sort_options)[sort],
+                "nav": _category_nav(all_items, category),
                 "settings": settings.public_dict(),
             },
         )
@@ -427,6 +435,7 @@ def create_app(
         subcategory: str = "",
         tag: str = "",
         status: str = "",
+        sort: str = "updated",
         trash: bool = False,
     ) -> dict[str, Any]:
         items = store.list_items(
@@ -438,6 +447,8 @@ def create_app(
             status=status,
             trash=trash,
         )
+        if not trash:
+            items = _prepare_resource_items(items, _normalize_sort(sort))
         return {"total": len(items), "items": items}
 
     @app.patch("/api/items/{item_id}")
@@ -511,10 +522,29 @@ def create_app(
     @app.put("/api/settings")
     def update_settings(payload: SettingsPatch) -> dict[str, Any]:
         values = {key: value for key, value in _model_data(payload).items() if value not in (None, "")}
-        store.save_settings(values)
         settings.apply_overrides(values)
+        persistent_values = {key: value for key, value in values.items() if key != "github_token"}
+        if persistent_values:
+            store.save_settings(persistent_values)
         rebuild_services()
         return settings.public_dict()
+
+    @app.get("/api/settings/token-guide")
+    def github_token_guide() -> dict[str, str]:
+        return {
+            "obtain_url": TOKEN_GUIDE_URL,
+            "token_type": "fine-grained personal access token",
+            "minimum_permissions": "Public repositories: Contents read-only; account imports also need the matching read-only account scopes.",
+        }
+
+    @app.post("/api/settings/validate")
+    def validate_settings(payload: SettingsPatch | None = None) -> dict[str, Any]:
+        if payload is not None:
+            values = {key: value for key, value in _model_data(payload).items() if value not in (None, "")}
+            settings.apply_overrides(values)
+            rebuild_services()
+        status = app.state.github_client.validate()
+        return {"github": settings.public_dict()["github"], "status": status}
 
     @app.get("/api/github/status")
     def github_status() -> dict[str, Any]:
@@ -524,7 +554,7 @@ def create_app(
     @app.post("/api/github/token")
     def save_github_access_token(payload: GitHubTokenPayload) -> dict[str, Any]:
         try:
-            save_github_token(settings.project_root, payload.token)
+            save_github_token(settings, payload.token)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         rebuild_services()
@@ -532,39 +562,9 @@ def create_app(
 
     @app.delete("/api/github/token")
     def remove_github_access_token() -> dict[str, Any]:
-        clear_github_token(settings.project_root)
+        clear_github_token(settings)
         rebuild_services()
         return settings.public_dict()
-
-    @app.post("/api/github/device/start")
-    def start_github_device_login() -> dict[str, Any]:
-        try:
-            return app.state.github_client.start_device_flow()
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    @app.post("/api/github/device/poll")
-    def poll_github_device_login(payload: GitHubDevicePollPayload) -> dict[str, Any]:
-        try:
-            token_payload = app.state.github_client.poll_device_flow(payload.device_code)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        access_token = token_payload.get("access_token")
-        if access_token:
-            save_github_token(settings.project_root, access_token)
-            rebuild_services()
-            return {
-                "authenticated": True,
-                "github": settings.public_dict()["github"],
-                "scope": token_payload.get("scope", ""),
-                "token_type": token_payload.get("token_type", ""),
-            }
-        return {
-            "authenticated": False,
-            "error": token_payload.get("error") or "authorization_pending",
-            "error_description": token_payload.get("error_description", ""),
-            "interval": token_payload.get("interval"),
-        }
 
     return app
 
@@ -792,6 +792,98 @@ def _filter_options(items: list[dict[str, Any]]) -> dict[str, list[str]]:
                 if value
             }
         )[:200],
+    }
+
+
+def _sort_options() -> list[tuple[str, str]]:
+    return [
+        ("stars", "Star 高到低"),
+        ("forks", "Fork 高到低"),
+        ("watch", "Watch 高到低"),
+        ("updated", "最近更新"),
+        ("title", "标题 A-Z"),
+    ]
+
+
+def _normalize_sort(sort: str) -> str:
+    allowed = {value for value, _ in _sort_options()}
+    return sort if sort in allowed else "stars"
+
+
+def _prepare_resource_items(items: list[dict[str, Any]], sort: str) -> list[dict[str, Any]]:
+    prepared = [_with_metrics(item) for item in items]
+    if sort == "stars":
+        return sorted(prepared, key=lambda item: (item["metrics"]["star_value"], item.get("updated_at", "")), reverse=True)
+    if sort == "forks":
+        return sorted(prepared, key=lambda item: (item["metrics"]["fork_value"], item.get("updated_at", "")), reverse=True)
+    if sort == "watch":
+        return sorted(prepared, key=lambda item: (item["metrics"]["watch_value"], item.get("updated_at", "")), reverse=True)
+    if sort == "title":
+        return sorted(prepared, key=lambda item: (item.get("title") or item.get("url") or "").lower())
+    return sorted(prepared, key=lambda item: item.get("updated_at", ""), reverse=True)
+
+
+def _with_metrics(item: dict[str, Any]) -> dict[str, Any]:
+    copy = dict(item)
+    metadata = copy.get("metadata") or {}
+    star = _metric_value(metadata, "stars", "stargazers_count")
+    fork = _metric_value(metadata, "forks", "forks_count")
+    watch = _metric_value(metadata, "subscribers_count", "watchers", "watchers_count")
+    copy["metrics"] = {
+        "star": _format_metric(star),
+        "fork": _format_metric(fork),
+        "watch": _format_metric(watch),
+        "star_value": star or 0,
+        "fork_value": fork or 0,
+        "watch_value": watch or 0,
+    }
+    return copy
+
+
+def _metric_value(metadata: dict[str, Any], *keys: str) -> int | None:
+    for key in keys:
+        value = metadata.get(key)
+        if isinstance(value, bool) or value in (None, ""):
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _format_metric(value: int | None) -> str:
+    if value is None:
+        return "—"
+    if value >= 1_000_000:
+        return f"{value / 1_000_000:.1f}m".replace(".0m", "m")
+    if value >= 1_000:
+        return f"{value / 1_000:.1f}k".replace(".0k", "k")
+    return str(value)
+
+
+def _category_nav(items: list[dict[str, Any]], active_category: str = "") -> dict[str, Any]:
+    category_counts: dict[str, int] = {}
+    subcategory_counts: dict[str, int] = {}
+    active_category_count = 0
+    for item in items:
+        category = item.get("category") or "未分类"
+        category_counts[category] = category_counts.get(category, 0) + 1
+        if active_category and category == active_category:
+            active_category_count += 1
+            subcategory = item.get("subcategory") or "未分类"
+            subcategory_counts[subcategory] = subcategory_counts.get(subcategory, 0) + 1
+    return {
+        "total": len(items),
+        "active_category_count": active_category_count,
+        "categories": [
+            {"name": name, "count": count}
+            for name, count in sorted(category_counts.items(), key=lambda pair: (-pair[1], pair[0]))
+        ],
+        "subcategories": [
+            {"name": name, "count": count}
+            for name, count in sorted(subcategory_counts.items(), key=lambda pair: (-pair[1], pair[0]))
+        ],
     }
 
 

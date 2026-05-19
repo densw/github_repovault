@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block subnav %}
+<span>{{ total }} 条资源</span>
+<span>排序：{{ sort_label }}</span>
+{% if filters.category %}<span>{{ filters.category }}</span>{% endif %}
+{% endblock %}
+{% block content %}
+<section class="product-tile-light resource-library">
+  <aside class="resource-nav" aria-label="分类导航">
+    <div class="resource-nav-header">
+      <p class="eyebrow">Categories</p>
+      <h2>分类</h2>
+    </div>
+    <nav class="category-list">
+      <a class="{{ 'active' if not filters.category else '' }}" href="/resources?sort={{ filters.sort }}">
+        <span>全部资源</span>
+        <strong>{{ nav.total }}</strong>
+      </a>
+      {% for category in nav.categories %}
+      <a class="{{ 'active' if filters.category == category.name and not filters.subcategory else '' }}" href="/resources?category={{ category.name | urlencode }}&sort={{ filters.sort }}">
+        <span>{{ category.name }}</span>
+        <strong>{{ category.count }}</strong>
+      </a>
+      {% endfor %}
+    </nav>
+    {% if nav.subcategories %}
+    <div class="subcategory-block">
+      <p class="eyebrow">Subcategories</p>
+      <nav class="category-list compact">
+        <a class="{{ 'active' if not filters.subcategory else '' }}" href="/resources?category={{ filters.category | urlencode }}&sort={{ filters.sort }}">
+          <span>全部小类</span>
+          <strong>{{ nav.active_category_count }}</strong>
+        </a>
+        {% for subcategory in nav.subcategories %}
+        <a class="{{ 'active' if filters.subcategory == subcategory.name else '' }}" href="/resources?category={{ filters.category | urlencode }}&subcategory={{ subcategory.name | urlencode }}&sort={{ filters.sort }}">
+          <span>{{ subcategory.name }}</span>
+          <strong>{{ subcategory.count }}</strong>
+        </a>
+        {% endfor %}
+      </nav>
+    </div>
+    {% endif %}
+  </aside>
+
+  <div class="resource-browser">
+    <div class="resource-browser-header">
+      <div>
+        <p class="eyebrow">Resources</p>
+        <h1>{{ filters.category or "资源库" }}</h1>
+        {% if filters.subcategory %}
+        <p class="lead">{{ filters.subcategory }}</p>
+        {% else %}
+        <p class="lead">按分类浏览本地知识库，优先查看高 Star、高 Fork 或高 Watch 的项目。</p>
+        {% endif %}
+      </div>
+      <span class="count-pill">{{ total }} 条</span>
+    </div>
+
+    <form method="get" class="resource-toolbar" id="filter-form" aria-label="搜索和排序资源">
+      {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+      {% if filters.subcategory %}<input type="hidden" name="subcategory" value="{{ filters.subcategory }}">{% endif %}
+      <div class="search-field">
+        <input
+          name="q"
+          value="{{ filters.q }}"
+          placeholder="搜索标题、摘要、URL、标签"
+          list="search-suggestions"
+          autocomplete="off"
+        >
+        <datalist id="search-suggestions">
+          {% for value in filter_options.suggestions %}
+          <option value="{{ value }}"></option>
+          {% endfor %}
+        </datalist>
+      </div>
+      <label class="sort-control">排序
+        <select name="sort" aria-label="排序">
+          {% for value, label in sort_options %}
+          <option value="{{ value }}" {% if filters.sort == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="button secondary filter-button" type="submit">应用</button>
+      <a class="reset-link light" href="/resources">重置</a>
+    </form>
+
+    <div class="resource-grid resource-grid-dense">
+      {% for item in items %}
+      <article class="resource-card">
+        <div class="card-topline">
+          <span class="type-chip">{{ item.resource_type }}</span>
+          <span class="status-chip">{{ item.status }}</span>
+        </div>
+        <h3><a href="/items/{{ item.id }}">{{ item.title or item.url }}</a></h3>
+        <div class="repo-metrics" aria-label="GitHub metrics">
+          <span>Watch <strong>{{ item.metrics.watch }}</strong></span>
+          <span>Fork <strong>{{ item.metrics.fork }}</strong></span>
+          <span>Star <strong>{{ item.metrics.star }}</strong></span>
+        </div>
+        <p class="resource-url">{{ item.url }}</p>
+        <p class="resource-summary">{{ item.summary or "还没有摘要，打开详情页补充或重新 AI 分类。" }}</p>
+        <div class="taxonomy">{{ item.category }} / {{ item.subcategory }}</div>
+        <div class="tag-row">
+          {% for tag in item.tags[:5] %}
+          <span>{{ tag }}</span>
+          {% endfor %}
+        </div>
+        <div class="card-footer">
+          <a class="text-link" href="/items/{{ item.id }}">查看详情</a>
+          <button class="text-button danger-text" type="button" data-trash-item="{{ item.id }}">移入垃圾桶</button>
+          <time>{{ item.updated_at }}</time>
+        </div>
+      </article>
+      {% else %}
+      <div class="empty-state">
+        <h3>当前分类没有资源。</h3>
+        <p>回到全部资源，或者在 RV 页导入新的链接。</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endblock %}

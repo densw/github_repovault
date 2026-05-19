@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any
 
 import requests
 
-from app.config import AppSettings, write_dotenv_values
+from app.config import AppSettings
 
 
 USER_AGENT = "RepoVault/0.1"
-DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
+TOKEN_GUIDE_URL = "https://github.com/settings/personal-access-tokens"
 
 
 class GitHubClient:
@@ -49,6 +47,9 @@ class GitHubClient:
         return response.json()
 
     def status(self) -> dict[str, Any]:
+        return self.validate()
+
+    def validate(self) -> dict[str, Any]:
         result: dict[str, Any] = {
             "token": "configured" if self.token else "missing",
             "user": "",
@@ -79,60 +80,16 @@ class GitHubClient:
             result["error"] = str(exc)
         return result
 
-    def start_device_flow(self) -> dict[str, Any]:
-        if not self.settings.github_oauth_client_id:
-            raise ValueError("GitHub OAuth Client ID is not configured")
-        try:
-            response = requests.post(
-                "https://github.com/login/device/code",
-                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
-                data={
-                    "client_id": self.settings.github_oauth_client_id,
-                    "scope": self.settings.github_oauth_scope,
-                },
-                timeout=self.settings.request_timeout_seconds,
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except requests.RequestException as exc:
-            raise ValueError(f"GitHub Device Flow request failed: {exc}") from exc
-        except ValueError as exc:
-            raise ValueError("GitHub Device Flow returned a non-JSON response") from exc
-        return _validate_device_start_payload(payload)
 
-    def poll_device_flow(self, device_code: str) -> dict[str, Any]:
-        if not self.settings.github_oauth_client_id:
-            raise ValueError("GitHub OAuth Client ID is not configured")
-        try:
-            response = requests.post(
-                "https://github.com/login/oauth/access_token",
-                headers={"Accept": "application/json", "User-Agent": USER_AGENT},
-                data={
-                    "client_id": self.settings.github_oauth_client_id,
-                    "device_code": device_code,
-                    "grant_type": DEVICE_GRANT_TYPE,
-                },
-                timeout=self.settings.request_timeout_seconds,
-            )
-            response.raise_for_status()
-            return response.json()
-        except requests.RequestException as exc:
-            raise ValueError(f"GitHub Device Flow polling failed: {exc}") from exc
-        except ValueError as exc:
-            raise ValueError("GitHub Device Flow polling returned a non-JSON response") from exc
-
-
-def save_github_token(project_root: Path, token: str) -> None:
+def save_github_token(settings: AppSettings, token: str) -> None:
     token = token.strip()
     if not token:
         raise ValueError("GitHub token is empty")
-    write_dotenv_values(Path(project_root) / ".env", {"GITHUB_TOKEN": token})
-    os.environ["GITHUB_TOKEN"] = token
+    settings.github_token_override = token
 
 
-def clear_github_token(project_root: Path) -> None:
-    write_dotenv_values(Path(project_root) / ".env", {"GITHUB_TOKEN": ""})
-    os.environ.pop("GITHUB_TOKEN", None)
+def clear_github_token(settings: AppSettings) -> None:
+    settings.github_token_override = ""
 
 
 def _rate_from_headers(response: requests.Response) -> dict[str, Any]:
@@ -150,16 +107,3 @@ def _response_error(response: requests.Response) -> str:
     except ValueError:
         message = response.text
     return f"GitHub API {response.status_code}: {message}"
-
-
-def _validate_device_start_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    if payload.get("error"):
-        description = payload.get("error_description") or payload.get("error_uri") or payload["error"]
-        raise ValueError(f"GitHub Device Flow failed: {description}")
-    if not payload.get("verification_uri") and payload.get("verification_uri_complete"):
-        payload["verification_uri"] = payload["verification_uri_complete"]
-    required = ("device_code", "user_code", "verification_uri")
-    missing = [key for key in required if not payload.get(key)]
-    if missing:
-        raise ValueError(f"GitHub Device Flow response is missing: {', '.join(missing)}")
-    return payload

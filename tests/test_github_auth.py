@@ -46,7 +46,7 @@ class FakeGitHubClient:
 def test_github_client_sends_bearer_token_for_api_requests(tmp_path: Path, monkeypatch):
     from app.services.github_auth import GitHubClient
 
-    monkeypatch.setenv("GITHUB_TOKEN", "ghp_test_token")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     settings = AppSettings(project_root=tmp_path)
     calls = []
 
@@ -73,11 +73,11 @@ def test_github_client_sends_bearer_token_for_api_requests(tmp_path: Path, monke
     assert payload["full_name"] == "acme/tool"
     assert calls[0]["url"] == "https://api.github.com/repos/acme/tool"
     assert calls[0]["timeout"] == 7
-    assert calls[0]["headers"]["Authorization"] == "Bearer ghp_test_token"
+    assert calls[0]["headers"]["Authorization"] == "Bearer test-token"
     assert calls[0]["headers"]["Accept"] == "application/vnd.github+json"
 
 
-def test_github_token_endpoint_writes_env_and_masks_settings(tmp_path: Path, monkeypatch):
+def test_github_token_endpoint_updates_runtime_token_and_masks_settings(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     settings = AppSettings(
         project_root=tmp_path,
@@ -88,24 +88,24 @@ def test_github_token_endpoint_writes_env_and_masks_settings(tmp_path: Path, mon
     app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
     client = TestClient(app)
 
-    saved = client.post("/api/github/token", json={"token": "ghp_saved_token"})
+    saved = client.post("/api/github/token", json={"token": "runtime-token"})
     settings_response = client.get("/api/settings")
-    env_after_save = (tmp_path / ".env").read_text(encoding="utf-8")
     process_env_after_save = os.environ.get("GITHUB_TOKEN")
     cleared = client.delete("/api/github/token")
 
     assert saved.status_code == 200
     assert saved.json()["github"]["token"] == "configured"
-    assert env_after_save.splitlines() == ["GITHUB_TOKEN=ghp_saved_token"]
-    assert process_env_after_save == "ghp_saved_token"
+    assert not (tmp_path / ".env").exists()
+    assert process_env_after_save is None
     assert settings_response.json()["github"]["token"] == "configured"
-    assert "ghp_saved_token" not in str(settings_response.json())
+    assert settings_response.json()["github_token_configured"] is True
+    assert "runtime-token" not in str(settings_response.json())
     assert cleared.status_code == 200
     assert cleared.json()["github"]["token"] == "missing"
-    assert "GITHUB_TOKEN" not in (tmp_path / ".env").read_text(encoding="utf-8")
+    assert not (tmp_path / ".env").exists()
 
 
-def test_github_device_flow_stores_access_token(tmp_path: Path, monkeypatch):
+def test_settings_update_accepts_runtime_github_token_without_persisting_it(tmp_path: Path, monkeypatch):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     settings = AppSettings(
         project_root=tmp_path,
@@ -115,122 +115,73 @@ def test_github_device_flow_stores_access_token(tmp_path: Path, monkeypatch):
     )
     app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
     client = TestClient(app)
-    client.put("/api/settings", json={"github_oauth_client_id": "client-123"})
-    posts = []
 
-    class FakeResponse:
-        def __init__(self, payload):
-            self._payload = payload
-            self.ok = True
-            self.status_code = 200
-            self.text = str(payload)
-
-        def json(self):
-            return self._payload
-
-        def raise_for_status(self):
-            return None
-
-    def fake_post(url, headers=None, data=None, timeout=30):
-        posts.append({"url": url, "headers": headers, "data": data, "timeout": timeout})
-        if url.endswith("/login/device/code"):
-            return FakeResponse(
-                {
-                    "device_code": "device-code",
-                    "user_code": "ABCD-1234",
-                    "verification_uri": "https://github.com/login/device",
-                    "expires_in": 900,
-                    "interval": 5,
-                }
-            )
-        return FakeResponse({"access_token": "gho_device_token", "token_type": "bearer", "scope": "read:user"})
-
-    monkeypatch.setattr("app.services.github_auth.requests.post", fake_post)
-
-    start = client.post("/api/github/device/start")
-    poll = client.post("/api/github/device/poll", json={"device_code": "device-code"})
-
-    assert start.status_code == 200
-    assert start.json()["user_code"] == "ABCD-1234"
-    assert poll.status_code == 200
-    assert poll.json()["authenticated"] is True
-    assert poll.json()["github"]["token"] == "configured"
-    assert posts[0]["data"]["client_id"] == "client-123"
-    assert posts[1]["data"]["grant_type"] == "urn:ietf:params:oauth:grant-type:device_code"
-    assert "GITHUB_TOKEN=gho_device_token" in (tmp_path / ".env").read_text(encoding="utf-8")
-
-
-def test_github_device_flow_rejects_start_response_without_user_code(tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    settings = AppSettings(
-        project_root=tmp_path,
-        db_path=tmp_path / "data" / "knowledge.db",
-        vault_root=tmp_path / "vault",
-        repos_root=tmp_path / "repos",
-    )
-    app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
-    client = TestClient(app)
-    client.put("/api/settings", json={"github_oauth_client_id": "client-123"})
-
-    class FakeResponse:
-        ok = True
-        status_code = 200
-        text = "{}"
-
-        def json(self):
-            return {
-                "error": "device_flow_disabled",
-                "error_description": "Device Flow is not enabled for this OAuth App.",
-            }
-
-        def raise_for_status(self):
-            return None
-
-    monkeypatch.setattr("app.services.github_auth.requests.post", lambda *args, **kwargs: FakeResponse())
-
-    response = client.post("/api/github/device/start")
-
-    assert response.status_code == 400
-    assert "Device Flow is not enabled" in response.json()["detail"]
-    assert "user_code" not in str(response.json())
-
-
-def test_github_device_flow_accepts_verification_uri_complete(tmp_path: Path, monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
-    settings = AppSettings(
-        project_root=tmp_path,
-        db_path=tmp_path / "data" / "knowledge.db",
-        vault_root=tmp_path / "vault",
-        repos_root=tmp_path / "repos",
-    )
-    app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
-    client = TestClient(app)
-    client.put("/api/settings", json={"github_oauth_client_id": "client-123"})
-
-    class FakeResponse:
-        ok = True
-        status_code = 200
-        text = "{}"
-
-        def json(self):
-            return {
-                "device_code": "device-code",
-                "user_code": "ABCD-1234",
-                "verification_uri_complete": "https://github.com/login/device?user_code=ABCD-1234",
-                "expires_in": 900,
-                "interval": 5,
-            }
-
-        def raise_for_status(self):
-            return None
-
-    monkeypatch.setattr("app.services.github_auth.requests.post", lambda *args, **kwargs: FakeResponse())
-
-    response = client.post("/api/github/device/start")
+    response = client.put("/api/settings", json={"github_token": "runtime-token", "github_api_base_url": "https://api.github.com"})
+    stored_settings = client.app.state.store.get_settings()
 
     assert response.status_code == 200
-    assert response.json()["verification_uri"] == "https://github.com/login/device?user_code=ABCD-1234"
-    assert response.json()["user_code"] == "ABCD-1234"
+    assert response.json()["github"]["token"] == "configured"
+    assert response.json()["github_token_configured"] is True
+    assert "runtime-token" not in str(response.json())
+    assert "github_token" not in stored_settings
+    assert settings.github_token == "runtime-token"
+
+
+def test_settings_token_guide_returns_personal_access_token_url(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    settings = AppSettings(
+        project_root=tmp_path,
+        db_path=tmp_path / "data" / "knowledge.db",
+        vault_root=tmp_path / "vault",
+        repos_root=tmp_path / "repos",
+    )
+    app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
+    client = TestClient(app)
+
+    response = client.get("/api/settings/token-guide")
+
+    assert response.status_code == 200
+    assert response.json()["obtain_url"] == "https://github.com/settings/personal-access-tokens"
+    assert "personal access token" in response.json()["token_type"]
+
+
+def test_settings_validate_uses_runtime_github_token(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    settings = AppSettings(
+        project_root=tmp_path,
+        db_path=tmp_path / "data" / "knowledge.db",
+        vault_root=tmp_path / "vault",
+        repos_root=tmp_path / "repos",
+    )
+    app = create_app(settings=settings, classifier=NoopClassifier(), readme_syncer=NoopReadmeSyncer())
+    client = TestClient(app)
+    calls = []
+
+    class FakeResponse:
+        ok = True
+        status_code = 200
+        headers = {"x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4998", "x-ratelimit-reset": "1900000000"}
+        text = '{"resources": {"core": {"limit": 5000, "remaining": 4998, "reset": 1900000000}}}'
+
+        def json(self):
+            return {"resources": {"core": {"limit": 5000, "remaining": 4998, "reset": 1900000000}}, "login": "octo"}
+
+        def raise_for_status(self):
+            return None
+
+    def fake_get(url, headers=None, timeout=30):
+        calls.append({"url": url, "headers": headers, "timeout": timeout})
+        return FakeResponse()
+
+    monkeypatch.setattr("app.services.github_auth.requests.get", fake_get)
+
+    response = client.post("/api/settings/validate", json={"github_token": "validate-token"})
+
+    assert response.status_code == 200
+    assert response.json()["github"]["token"] == "configured"
+    assert response.json()["status"]["rate"]["remaining"] == 4998
+    assert calls[0]["url"] == "https://api.github.com/rate_limit"
+    assert calls[0]["headers"]["Authorization"] == "Bearer validate-token"
 
 
 def test_metadata_fetcher_uses_authenticated_github_client_for_repo_api():
