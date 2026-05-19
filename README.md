@@ -240,10 +240,6 @@ GitHub Token 建议使用最小权限。公开仓库 README 同步通常只需�
 - `api`：使用已配置的 DeepSeek 或 OpenAI 翻译。
 - `disabled`：只保存上游原始 README 和仓库内已有中文 README。
 
-### 不想提交个人知识库内容
-
-保持默认 `.gitignore` 即可。`vault/`、`data/`、`repos/` 都会被忽略。
-
 ## 许可证
 
 当前项目暂未指定开源许可证。公开分发或接受外部贡献前，建议先补充明确的 License。
