@@ -17,7 +17,7 @@ GitHub RepoVault 是一个本地优先的 GitHub 资源知识库工具。它可�
 
 ## 界面预览
 
-![RepoVault 首页预览](docs/images/home.png)
+![RepoVault 首页预览](https://github.com/SWshy/github_repovault/blob/main/docs/images/home.png?raw=true)
 
 ## 主要功能
 
