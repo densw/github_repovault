@@ -1,15 +1,15 @@
 # GitHub RepoVault
 
 <!-- Keep these links. Translations will automatically update with the README. -->
-<a href="https://zdoc.app/de/SWshy/github_repovault">Deutsch</a> |
-<a href="https://zdoc.app/en/SWshy/github_repovault">English</a> |
-<a href="https://zdoc.app/es/SWshy/github_repovault">Español</a> |
-<a href="https://zdoc.app/fr/SWshy/github_repovault">français</a> |
-<a href="https://zdoc.app/ja/SWshy/github_repovault">日本語</a> |
-<a href="https://zdoc.app/ko/SWshy/github_repovault">한국어</a> |
-<a href="https://zdoc.app/pt/SWshy/github_repovault">Português</a> |
-<a href="https://zdoc.app/ru/SWshy/github_repovault">Русский</a> |
-<a href="https://zdoc.app/zh/SWshy/github_repovault">中文</a>
+<a href="https://zdoc.app/de/densw/github_repovault">Deutsch</a> |
+<a href="https://zdoc.app/en/densw/github_repovault">English</a> |
+<a href="https://zdoc.app/es/densw/github_repovault">Español</a> |
+<a href="https://zdoc.app/fr/densw/github_repovault">français</a> |
+<a href="https://zdoc.app/ja/densw/github_repovault">日本語</a> |
+<a href="https://zdoc.app/ko/densw/github_repovault">한국어</a> |
+<a href="https://zdoc.app/pt/densw/github_repovault">Português</a> |
+<a href="https://zdoc.app/ru/densw/github_repovault">Русский</a> |
+<a href="https://zdoc.app/zh/densw/github_repovault">中文</a>
 
 GitHub RepoVault 是一个本地优先的 GitHub 资源知识库工具。它可以把 GitHub 仓库、文章和视频链接收集起来，自动抓取元数据、分类整理，并把仓库 README 同步成 Obsidian 可以直接打开的 Markdown 知识库。
 
@@ -17,7 +17,7 @@ GitHub RepoVault 是一个本地优先的 GitHub 资源知识库工具。它可�
 
 ## 界面预览
 
-![RepoVault 首页预览](https://github.com/SWshy/github_repovault/blob/main/docs/images/home.png?raw=true)
+![RepoVault 首页预览](https://github.com/densw/github_repovault/blob/main/docs/images/home.png?raw=true)
 
 ## 主要功能
 
@@ -46,7 +46,7 @@ GitHub RepoVault 是一个本地优先的 GitHub 资源知识库工具。它可�
 ### Windows
 
 ```powershell
-git clone https://github.com/SWshy/github_repovault.git
+git clone https://github.com/densw/github_repovault.git
 cd github_repovault
 
 py -m venv .venv
@@ -68,7 +68,7 @@ http://127.0.0.1:8011
 ### macOS / Linux
 
 ```bash
-git clone https://github.com/SWshy/github_repovault.git
+git clone https://github.com/densw/github_repovault.git
 cd github_repovault
 
 python3 -m venv .venv
@@ -90,7 +90,7 @@ http://127.0.0.1:8011
 ## Docker 启动
 
 ```bash
-git clone https://github.com/SWshy/github_repovault.git
+git clone https://github.com/densw/github_repovault.git
 cd github_repovault
 cp .env.example .env
 docker compose up --build
